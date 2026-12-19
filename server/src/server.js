@@ -20,16 +20,19 @@ app.use((_req, res, next) => {
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data:",
       "connect-src 'self'",
-      "frame-ancestors 'none'",
+      // En test (http, ex. StackBlitz), l'aperçu affiche le site dans un cadre : on l'autorise.
+      config.secureCookies ? "frame-ancestors 'none'" : '',
       "base-uri 'self'",
       "form-action 'self' https://accounts.google.com",
-    ].join('; '),
+    ].filter(Boolean).join('; '),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
-    'X-Frame-Options': 'DENY',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   });
-  if (config.secureCookies) res.set('Strict-Transport-Security', 'max-age=31536000');
+  if (config.secureCookies) {
+    res.set('Strict-Transport-Security', 'max-age=31536000');
+    res.set('X-Frame-Options', 'DENY');
+  }
   next();
 });
 
