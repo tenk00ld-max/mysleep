@@ -1,8 +1,18 @@
 // Configuration de MySleep, lue depuis les variables d'environnement (fichier .env).
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Lecture du fichier server/.env s'il existe (sans écraser les variables déjà définies).
+try {
+  const text = fs.readFileSync(path.join(serverRoot, '.env'), 'utf8');
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+} catch { /* pas de fichier .env : valeurs par défaut */ }
 const port = Number(process.env.PORT) || 3000;
 // Sur Render, RENDER_EXTERNAL_URL est fourni automatiquement (ex. https://mysleep.onrender.com).
 const publicUrl = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`).replace(/\/+$/, '');

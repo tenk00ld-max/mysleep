@@ -1,0 +1,9 @@
+{
+  "name": "mysleep",
+  "private": true,
+  "description": "MySleep : lance le serveur du dossier server/ (utilisé par StackBlitz)",
+  "scripts": {
+    "postinstall": "npm --prefix server install",
+    "start": "npm --prefix server start"
+  }
+}

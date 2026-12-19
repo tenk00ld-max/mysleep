@@ -13,6 +13,15 @@ L'architecture complète, les difficultés techniques (dont le réveil par clé 
 
 ---
 
+## Lancer le site depuis un Chromebook (sans rien installer)
+
+1. Ouvre **https://stackblitz.com/github/tenk00ld-max/mysleep** dans Chrome.
+2. Connecte-toi avec ton compte GitHub quand StackBlitz le demande (le dépôt est privé).
+3. StackBlitz installe tout et lance le serveur tout seul. Le site s'ouvre dans l'aperçu à droite.
+4. Les codes de vérification s'affichent dans le **terminal** en bas.
+
+Les comptes créés dans StackBlitz disparaissent quand tu fermes l'onglet : c'est pour tester.
+
 ## Lancer le site sur ton PC Windows
 
 ### 1. Installer Node.js (une seule fois)
