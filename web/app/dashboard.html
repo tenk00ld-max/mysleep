@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mes PC, MySleep</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="../css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="dashboard.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav app-nav" aria-label="Espace MySleep">
+        <a href="dashboard.html">Mes PC</a>
+        <a href="download.html">Installer l'agent</a>
+        <a href="profile.html">Profil</a>
+        <a class="user-chip" href="profile.html" data-user-chip aria-label="Mon profil">
+          <span class="chip-avatar"></span><span class="chip-name"></span>
+        </a>
+        <button type="button" class="btn btn--ghost btn--small" data-logout>Bonne nuit</button>
+      </nav>
+    </div>
+  </header>
+  <main class="app-main">
+    <div class="wrap">
+      <div class="page-head">
+        <div>
+          <h1 id="greeting">Bonsoir</h1>
+          <p>Voici les PC reliés à ton compte.</p>
+        </div>
+      </div>
+
+      <div id="machines" aria-live="polite">
+        <div class="panel empty" id="no-machine" hidden>
+          <span data-art="pc" data-accent="reve" data-size="120"></span>
+          <div>
+            <h2>Aucun PC dans ton lit pour l'instant</h2>
+            <p>Installe l'agent MySleep sur ton PC Windows et relie-le à ton compte. Il apparaîtra ici avec son état réel : en ligne, en veille ou hors ligne.</p>
+            <a class="btn" href="download.html">Installer l'agent</a>
+          </div>
+        </div>
+        <ul id="machine-list" class="stack" hidden></ul>
+      </div>
+
+      <div class="dash-grid">
+        <section class="panel" aria-labelledby="t-account">
+          <h3 id="t-account">Ton compte</h3>
+          <dl class="kv">
+            <dt>Pseudo</dt><dd id="acc-username">…</dd>
+            <dt>E-mail</dt><dd id="acc-email">…</dd>
+            <dt>A2F</dt><dd id="acc-totp">…</dd>
+            <dt>Secours</dt><dd id="acc-recovery">…</dd>
+          </dl>
+          <p></p>
+          <a class="btn btn--ghost btn--small" href="profile.html#securite">Gérer la sécurité</a>
+        </section>
+        <section class="panel" aria-labelledby="t-wake">
+          <h3 id="t-wake">Réveil à distance</h3>
+          <p><span class="badge">Non vérifié</span></p>
+          <p>Le réveil dépend de ta carte mère et de ta carte réseau. Une fois installé, l'agent testera ton matériel. MySleep n'affichera « réveil possible » qu'après un test réussi.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="../js/dashboard.js"></script>
+</body>
+</html>

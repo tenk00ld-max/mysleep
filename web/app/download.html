@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Installer l'agent, MySleep</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="../css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="dashboard.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav app-nav" aria-label="Espace MySleep">
+        <a href="dashboard.html">Mes PC</a>
+        <a href="download.html">Installer l'agent</a>
+        <a href="profile.html">Profil</a>
+        <a class="user-chip" href="profile.html" data-user-chip aria-label="Mon profil">
+          <span class="chip-avatar"></span><span class="chip-name"></span>
+        </a>
+        <button type="button" class="btn btn--ghost btn--small" data-logout>Bonne nuit</button>
+      </nav>
+    </div>
+  </header>
+  <main class="app-main">
+    <div class="wrap">
+      <div class="page-head">
+        <div>
+          <h1>Installer l'agent</h1>
+          <p>L'agent est le petit programme qui permet à MySleep de voir et piloter ton PC Windows.</p>
+        </div>
+      </div>
+
+      <div class="stack">
+        <section class="panel panel--raised" aria-labelledby="t-file">
+          <h2 id="t-file">Télécharger</h2>
+          <div id="files" aria-live="polite"><p class="hint">Recherche des fichiers…</p></div>
+        </section>
+
+        <div class="dash-grid">
+          <section class="panel" aria-labelledby="t-req">
+            <h3 id="t-req">Ce qu'il faut sur ton PC</h3>
+            <table class="req-table">
+              <tr><th scope="row">Système</th><td>Windows 10 ou 11, 64 bits</td></tr>
+              <tr><th scope="row">Carte graphique</th><td>Pilote à jour. NVIDIA, AMD ou Intel récente pour l'encodage matériel.</td></tr>
+              <tr><th scope="row">Réseau</th><td>Wi-Fi ou Ethernet. L'Ethernet améliore la fluidité et permet souvent le réveil à distance.</td></tr>
+              <tr><th scope="row">Ports</th><td>Aucun à ouvrir sur ta box.</td></tr>
+            </table>
+          </section>
+          <section class="panel" aria-labelledby="t-steps">
+            <h3 id="t-steps">Installation</h3>
+            <ol class="install-steps">
+              <li>Télécharge l'installateur ci-dessus et lance-le.</li>
+              <li>Si Windows affiche « Windows a protégé votre ordinateur », clique sur <em>Informations complémentaires</em> puis <em>Exécuter quand même</em> : l'agent n'est pas encore signé.</li>
+              <li>Ouvre MySleep Agent depuis l'icône lune dans la barre des tâches.</li>
+              <li>Saisis le code d'appairage affiché sur cette page (disponible avec l'agent).</li>
+              <li>Coche « Lancer au démarrage de Windows » si tu veux qu'il soit toujours prêt.</li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="../js/download.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MySleep, ton PC dort, tu le réveilles d'ailleurs</title>
+  <meta name="description" content="MySleep : accède à ton PC Windows depuis Chrome, n'importe où, sans rien installer sur ton Chromebook.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="index.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Navigation principale">
+        <a href="#fonctionnement">Comment ça marche</a>
+        <a href="#securite">Sécurité</a>
+        <a href="login.html">Se réveiller</a>
+        <a class="btn btn--small" href="signup.html">Créer mon compte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Ton PC dort. <br>Réveille-le depuis n'importe où.</h1>
+          <p class="lead">Ouvre Chrome sur ton Chromebook, connecte-toi à MySleep et retrouve ton vrai bureau Windows. Rien à installer sur le Chromebook.</p>
+          <div class="hero-actions">
+            <a class="btn btn--big" href="signup.html">Appuie sur Start</a>
+            <a class="btn btn--big btn--ghost" href="login.html">J'ai déjà un compte</a>
+          </div>
+        </div>
+
+        <div class="console" aria-hidden="true">
+          <div class="console-bezel">
+            <div class="console-led"><i></i> SOMMEIL</div>
+            <div class="lcd">
+              <span class="lcd-star"></span><span class="lcd-star"></span><span class="lcd-star"></span>
+              <div class="lcd-title">MySleep<small>appuie sur start</small></div>
+              <span class="lcd-moon" data-art="lune" data-accent="reve" data-size="56"></span>
+              <span class="lcd-zzz zzz"><span>z</span><span>z</span><span>Z</span></span>
+              <span class="lcd-pc" data-art="pc" data-accent="reve" data-size="96"></span>
+              <div class="lcd-ground"></div>
+            </div>
+          </div>
+          <p class="console-brand"><b>MySleep</b> Portable</p>
+          <div class="console-controls">
+            <div class="dpad"></div>
+            <div class="ab"><span>z</span><span>Z</span></div>
+          </div>
+          <div class="console-start">
+            <span>Select</span>
+            <a href="signup.html" tabindex="-1">Start</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="fonctionnement">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Comment ça marche</h2>
+          <p>Trois étapes, à faire une seule fois. Ensuite, un clic suffit.</p>
+        </div>
+        <ol class="steps">
+          <li><div class="panel">
+            <h3>Crée ton compte</h3>
+            <p>Avec ton adresse e-mail ou ton compte Google. Tu choisis un pseudo, un mot de passe et tu actives la double authentification.</p>
+          </div></li>
+          <li><div class="panel">
+            <h3>Installe l'agent sur ton PC</h3>
+            <p>Un petit programme Windows qui tourne en arrière-plan. Il se connecte à MySleep tout seul, sans ouvrir de port sur ta box.</p>
+          </div></li>
+          <li><div class="panel">
+            <h3>Connecte-toi depuis Chrome</h3>
+            <p>Au lycée, chez un ami, n'importe où : ouvre le site, réveille ton PC si ton matériel le permet, et prends la main.</p>
+          </div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="etat">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Ce qui marche aujourd'hui</h2>
+          <p>MySleep se construit par étapes. Voici l'état réel du projet, sans promesse en l'air.</p>
+        </div>
+        <ul class="truth">
+          <li><span class="badge badge--ok">Prêt</span><p><strong>Comptes et sécurité</strong>Inscription par e-mail ou Google, pseudo, mot de passe, double authentification.</p></li>
+          <li><span class="badge badge--ok">Prêt</span><p><strong>Profil personnalisable</strong>Avatar pixel, couleur, statut de sommeil, sessions actives.</p></li>
+          <li><span class="badge badge--wip">En cours</span><p><strong>Agent Windows</strong>Le programme à installer sur ton PC. Prochaine étape du projet.</p></li>
+          <li><span class="badge">Prévu</span><p><strong>Bureau à distance</strong>Image en direct, souris, clavier et son dans Chrome.</p></li>
+          <li><span class="badge">Prévu</span><p><strong>Réveil à distance</strong>Possible seulement si ta carte réseau le permet. MySleep testera ton matériel avant de l'annoncer.</p></li>
+          <li><span class="badge">Prévu</span><p><strong>Profils de qualité</strong>De 720p économique jusqu'à la résolution maximale, avec les FPS réellement mesurés.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="securite">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Ton PC ne se réveille que pour toi</h2>
+          <p>Prendre le contrôle d'un ordinateur, c'est sérieux. MySleep verrouille chaque porte.</p>
+        </div>
+        <div class="security-grid">
+          <div class="panel"><h3>Double authentification</h3><p>Un code à 6 chiffres de ton application d'authentification, en plus du mot de passe. Obligatoire.</p></div>
+          <div class="panel"><h3>Mots de passe hachés</h3><p>Le serveur ne garde jamais ton mot de passe, seulement une empreinte calculée avec scrypt.</p></div>
+          <div class="panel"><h3>Sessions courtes</h3><p>Déconnexion automatique après 4 h d'inactivité. Tu peux fermer toutes tes sessions d'un clic.</p></div>
+          <div class="panel"><h3>Aucun port ouvert</h3><p>L'agent appelle MySleep, jamais l'inverse. Ta box reste fermée.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="wrap">
+        <h2>Prêt à compter les moutons ?</h2>
+        <a class="btn btn--big" href="signup.html">Créer mon compte</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>MySleep, projet personnel de bureau à distance.</span>
+      <span><a href="login.html">Se réveiller</a></span>
+    </div>
+  </footer>
+
+  <script type="module" src="js/home.js"></script>
+</body>
+</html>

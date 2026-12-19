@@ -1,0 +1,10 @@
+# Déploiement automatique sur Render (https://render.com)
+services:
+  - type: web
+    name: mysleep
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/config

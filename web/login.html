@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Se réveiller, MySleep</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="index.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Navigation">
+        <a href="signup.html">Créer un compte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <div class="auth-card">
+
+      <!-- Étape 1 : identifiant + mot de passe -->
+      <section class="step panel" id="step-password" aria-labelledby="t-password">
+        <h1 id="t-password">Bon retour, dormeur</h1>
+        <p class="lead">Connecte-toi pour retrouver ton PC.</p>
+        <p class="notice" id="login-notice" hidden></p>
+
+        <a class="btn btn-google btn--block" id="google-btn" href="/auth/google">
+          <span class="g" aria-hidden="true">G</span> Continuer avec Google
+        </a>
+        <p class="hint" id="google-off" hidden>La connexion Google n'est pas encore configurée sur ce serveur.</p>
+
+        <div class="divider">ou</div>
+
+        <form id="form-password" novalidate>
+          <p class="form-error" hidden></p>
+          <div class="field">
+            <label for="identifier">E-mail ou pseudo</label>
+            <input id="identifier" name="identifier" type="text" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="password">Mot de passe</label>
+            <div class="input-row">
+              <input id="password" name="password" type="password" autocomplete="current-password" required>
+              <button type="button" class="btn btn--ghost btn--small" data-toggle-password="password" aria-pressed="false">Voir</button>
+            </div>
+          </div>
+          <button class="btn btn--block" type="submit">Se réveiller</button>
+        </form>
+      </section>
+
+      <!-- Étape 2 : code de double authentification -->
+      <section class="step panel" id="step-totp" aria-labelledby="t-totp" hidden>
+        <h1 id="t-totp">Un œil ouvert…</h1>
+        <p class="lead" id="totp-lead">Entre le code à 6 chiffres affiché dans ton application d'authentification.</p>
+        <form id="form-totp" novalidate>
+          <p class="form-error" hidden></p>
+          <div class="field">
+            <label for="totp-code" id="totp-label">Code de l'application</label>
+            <input id="totp-code" name="code" class="code-input" type="text" inputmode="numeric"
+                   autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+          </div>
+          <button class="btn btn--block" type="submit">Ouvrir les deux yeux</button>
+        </form>
+        <p class="auth-foot">
+          <button type="button" class="link-btn" id="use-recovery">Utiliser un code de secours</button>
+          <br>
+          <button type="button" class="link-btn" id="restart-login">Recommencer la connexion</button>
+        </p>
+      </section>
+
+      <p class="auth-foot">Pas encore de compte ? <a href="signup.html">Rejoindre la sieste</a></p>
+    </div>
+  </main>
+
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

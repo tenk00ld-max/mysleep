@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profil, MySleep</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="../css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="dashboard.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav app-nav" aria-label="Espace MySleep">
+        <a href="dashboard.html">Mes PC</a>
+        <a href="download.html">Installer l'agent</a>
+        <a href="profile.html">Profil</a>
+        <a class="user-chip" href="profile.html" data-user-chip aria-label="Mon profil">
+          <span class="chip-avatar"></span><span class="chip-name"></span>
+        </a>
+        <button type="button" class="btn btn--ghost btn--small" data-logout>Bonne nuit</button>
+      </nav>
+    </div>
+  </header>
+  <main class="app-main">
+    <div class="wrap">
+      <div class="page-head">
+        <div>
+          <h1>Profil</h1>
+          <p>Personnalise ton compte et garde un œil sur ta sécurité.</p>
+        </div>
+      </div>
+
+      <div class="profile-layout">
+        <aside class="panel panel--raised profile-card" aria-label="Aperçu du profil">
+          <div class="big-avatar" id="preview-avatar"></div>
+          <h2 id="preview-name">…</h2>
+          <p class="handle" id="preview-handle"></p>
+          <p><span class="status-pill" id="preview-status"></span></p>
+          <p class="bio" id="preview-bio"></p>
+          <p class="hint" id="preview-since"></p>
+        </aside>
+
+        <div class="stack">
+          <section class="panel" aria-labelledby="t-perso">
+            <h2 id="t-perso">Personnalisation</h2>
+            <form id="form-profile" novalidate>
+              <p class="form-error" hidden></p>
+              <fieldset class="choice-grid" id="avatar-choices"><legend>Avatar</legend></fieldset>
+              <fieldset class="choice-grid" id="accent-choices"><legend>Couleur</legend></fieldset>
+              <div class="field">
+                <label for="displayName">Nom affiché</label>
+                <input id="displayName" name="displayName" type="text" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="username">Pseudo</label>
+                <input id="username" name="username" type="text" maxlength="20" required>
+              </div>
+              <div class="field">
+                <label for="status">Statut de sommeil</label>
+                <select id="status" name="status"></select>
+              </div>
+              <div class="field">
+                <label for="bio">Bio</label>
+                <textarea id="bio" name="bio" maxlength="160" aria-describedby="bio-count"></textarea>
+                <p class="hint" id="bio-count">0 / 160</p>
+              </div>
+              <button class="btn" type="submit">Enregistrer le profil</button>
+            </form>
+          </section>
+
+          <section class="panel" id="securite" aria-labelledby="t-sec">
+            <h2 id="t-sec">Mot de passe</h2>
+            <form id="form-password" novalidate>
+              <p class="form-error" hidden></p>
+              <div class="field">
+                <label for="current">Mot de passe actuel</label>
+                <input id="current" name="current" type="password" autocomplete="current-password" required>
+              </div>
+              <div class="field">
+                <label for="next">Nouveau mot de passe</label>
+                <input id="next" name="next" type="password" autocomplete="new-password" required>
+                <p class="hint">Au moins 10 caractères, avec 3 types parmi : minuscules, majuscules, chiffres, symboles.</p>
+              </div>
+              <div class="field">
+                <label for="confirm">Confirme le nouveau mot de passe</label>
+                <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+              </div>
+              <button class="btn" type="submit">Changer le mot de passe</button>
+            </form>
+          </section>
+
+          <section class="panel" aria-labelledby="t-2fa">
+            <h2 id="t-2fa">Double authentification</h2>
+            <p id="totp-state"></p>
+            <form id="form-recovery" novalidate>
+              <p class="form-error" hidden></p>
+              <div class="field">
+                <label for="rc-code">Code de l'application, pour générer de nouveaux codes de secours</label>
+                <input id="rc-code" name="code" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+              </div>
+              <button class="btn btn--ghost" type="submit">Nouveaux codes de secours</button>
+            </form>
+            <ul class="codes" id="new-codes" hidden></ul>
+          </section>
+
+          <section class="panel" aria-labelledby="t-sessions">
+            <h2 id="t-sessions">Sessions actives</h2>
+            <p class="hint">Chaque navigateur connecté à ton compte. Ferme celles que tu ne reconnais pas.</p>
+            <ul class="session-list" id="sessions"></ul>
+            <button type="button" class="btn btn--danger" id="revoke-all">Coucher toutes les sessions</button>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="../js/profile.js"></script>
+</body>
+</html>

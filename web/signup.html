@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rejoindre la sieste, MySleep</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="css/mysleep.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="index.html">
+        <span data-art="lune" data-size="32"></span>
+        MySleep
+        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Navigation">
+        <a href="login.html">J'ai déjà un compte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="panel">
+        <!-- Progression : un mouton par étape -->
+        <div class="sheep-counter" aria-hidden="true">
+          <span class="sheep" data-art="mouton" data-accent="reve" data-size="44"></span>
+          <span class="sheep" data-art="mouton" data-accent="reve" data-size="44"></span>
+          <span class="sheep" data-art="mouton" data-accent="reve" data-size="44"></span>
+          <span class="sheep" data-art="mouton" data-accent="reve" data-size="44"></span>
+          <span class="fence" data-art="lune" data-size="28"></span>
+        </div>
+        <p class="sheep-label" id="sheep-label" aria-live="polite">Mouton 1 sur 4</p>
+
+        <!-- 1. E-mail ou Google -->
+        <section class="step" id="step-email" aria-labelledby="t-email">
+          <h1 id="t-email">Rejoindre la sieste</h1>
+          <p class="lead">Crée ton compte MySleep en quatre moutons.</p>
+
+          <a class="btn btn-google btn--block" id="google-btn" href="/auth/google">
+            <span class="g" aria-hidden="true">G</span> Continuer avec Google
+          </a>
+          <p class="hint" id="google-off" hidden>La connexion Google n'est pas encore configurée sur ce serveur.</p>
+
+          <div class="divider">ou avec ton e-mail</div>
+
+          <form id="form-email" novalidate>
+            <p class="form-error" hidden></p>
+            <div class="field">
+              <label for="email">Adresse e-mail</label>
+              <input id="email" name="email" type="email" autocomplete="email" required>
+            </div>
+            <button class="btn btn--block" type="submit">Mouton suivant</button>
+          </form>
+        </section>
+
+        <!-- 2. Code reçu par e-mail -->
+        <section class="step" id="step-code" aria-labelledby="t-code" hidden>
+          <h1 id="t-code">Vérifie ta boîte</h1>
+          <p class="lead">On a envoyé un code à 6 chiffres à <strong id="code-email"></strong>. Il expire dans 10 minutes.</p>
+          <p class="notice" id="dev-notice" hidden><strong>Mode test :</strong> aucun serveur d'e-mail n'est configuré. Le code s'affiche dans la fenêtre du serveur MySleep.</p>
+          <form id="form-code" novalidate>
+            <p class="form-error" hidden></p>
+            <div class="field">
+              <label for="code">Code de vérification</label>
+              <input id="code" name="code" class="code-input" type="text" inputmode="numeric"
+                     autocomplete="one-time-code" maxlength="6" required>
+            </div>
+            <button class="btn btn--block" type="submit">Mouton suivant</button>
+          </form>
+          <p class="auth-foot">
+            <button type="button" class="link-btn" id="resend">Renvoyer un code</button>
+            <br>
+            <button type="button" class="link-btn" id="change-email">Changer d'adresse</button>
+          </p>
+        </section>
+
+        <!-- 3. Pseudo + mot de passe -->
+        <section class="step" id="step-profile" aria-labelledby="t-profile" hidden>
+          <h1 id="t-profile">Prépare ton lit</h1>
+          <p class="lead">Choisis ton pseudo et ton mot de passe pour <strong id="profile-email"></strong>.</p>
+          <form id="form-profile" novalidate>
+            <p class="form-error" hidden></p>
+            <div class="field">
+              <label for="username">Pseudo</label>
+              <input id="username" name="username" type="text" autocomplete="username"
+                     minlength="3" maxlength="20" required aria-describedby="username-hint">
+              <p class="hint" id="username-hint">3 à 20 caractères : lettres, chiffres, « - » et « _ ».</p>
+            </div>
+            <div class="field">
+              <label for="new-password">Mot de passe</label>
+              <div class="input-row">
+                <input id="new-password" name="password" type="password" autocomplete="new-password" required aria-describedby="pwd-hint">
+                <button type="button" class="btn btn--ghost btn--small" data-toggle-password="new-password" aria-pressed="false">Voir</button>
+              </div>
+              <div class="strength" aria-hidden="true"><span id="strength-bar"></span></div>
+              <p class="hint" id="pwd-hint">Au moins 10 caractères, avec 3 types parmi : minuscules, majuscules, chiffres, symboles.</p>
+            </div>
+            <div class="field">
+              <label for="password-confirm">Confirme le mot de passe</label>
+              <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" required>
+            </div>
+            <button class="btn btn--block" type="submit">Mouton suivant</button>
+          </form>
+        </section>
+
+        <!-- 4. Double authentification -->
+        <section class="step" id="step-totp" aria-labelledby="t-totp" hidden>
+          <h1 id="t-totp">Ferme à double tour</h1>
+          <p class="lead">Scanne ce QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…).</p>
+          <div class="qr-box">
+            <img id="qr" alt="QR code de la double authentification" width="168" height="168">
+            <div>
+              <p class="hint">Impossible de scanner ? Saisis cette clé à la main :</p>
+              <p class="secret" id="secret">…</p>
+            </div>
+          </div>
+          <form id="form-totp" novalidate>
+            <p class="form-error" hidden></p>
+            <div class="field">
+              <label for="totp-code">Code affiché dans l'application</label>
+              <input id="totp-code" name="code" class="code-input" type="text" inputmode="numeric"
+                     autocomplete="one-time-code" maxlength="6" required>
+            </div>
+            <button class="btn btn--block" type="submit">Activer et terminer</button>
+          </form>
+        </section>
+
+        <!-- 5. Codes de secours -->
+        <section class="step" id="step-recovery" aria-labelledby="t-recovery" hidden>
+          <h1 id="t-recovery">Quatre moutons, c'est gagné</h1>
+          <p class="lead">Garde ces codes de secours en lieu sûr. Chacun te permet de te connecter une fois si tu perds ton téléphone. Ils ne seront plus jamais affichés.</p>
+          <ul class="codes" id="recovery-codes"></ul>
+          <div class="row-actions">
+            <button type="button" class="btn btn--ghost btn--small" id="copy-codes">Copier les codes</button>
+            <button type="button" class="btn btn--ghost btn--small" id="download-codes">Télécharger (.txt)</button>
+          </div>
+          <div class="field">
+            <label><input type="checkbox" id="codes-saved"> J'ai bien rangé mes codes de secours</label>
+          </div>
+          <a class="btn btn--block" id="go-app" aria-disabled="true">Entrer dans ma chambre</a>
+        </section>
+      </div>
+      <p class="auth-foot">En créant un compte, tu acceptes que MySleep garde ton e-mail et ton pseudo pour te connecter. Rien d'autre.</p>
+    </div>
+  </main>
+
+  <script type="module" src="js/signup.js"></script>
+</body>
+</html>
