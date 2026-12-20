@@ -231,27 +231,31 @@ function fileInfo(name) {
 // L'agent est compilé par GitHub Actions et publié dans les « Releases » du dépôt.
 // On vérifie qu'il existe vraiment avant de proposer le lien (résultat gardé 10 minutes).
 const AGENT_URL = process.env.AGENT_DOWNLOAD_URL || 'https://github.com/tenk00ld-max/mysleep/releases/latest/download/MySleepAgent.exe';
-let releaseCache = { at: 0, ok: false };
-async function releaseAvailable() {
-  if (Date.now() - releaseCache.at < 10 * 60_000) return releaseCache.ok;
+const SETUP_URL = process.env.SETUP_DOWNLOAD_URL || AGENT_URL.replace(/[^/]+$/, 'MySleepSetup.exe');
+const releaseCache = new Map(); // url → { at, ok }
+async function exists(url) {
+  const c = releaseCache.get(url);
+  if (c && Date.now() - c.at < 10 * 60_000) return c.ok;
   let ok = false;
   try {
-    const r = await fetch(AGENT_URL, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+    const r = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) });
     ok = r.status === 200 || (r.status >= 300 && r.status < 400);
   } catch { ok = false; }
-  releaseCache = { at: Date.now(), ok };
+  releaseCache.set(url, { at: Date.now(), ok });
   return ok;
 }
 
 account.get('/api/account/downloads', async (_req, res) => {
-  const release = (await releaseAvailable()) ? { url: AGENT_URL, name: path.basename(new URL(AGENT_URL).pathname) } : null;
+  const [agentOk, setupOk] = await Promise.all([exists(AGENT_URL), exists(SETUP_URL)]);
+  const release = agentOk ? { url: AGENT_URL, name: path.basename(new URL(AGENT_URL).pathname) } : null;
+  const installer = setupOk ? { url: SETUP_URL, name: path.basename(new URL(SETUP_URL).pathname) } : null;
   let files = [];
   try {
     files = fs.readdirSync(config.downloadsDir)
       .filter((f) => /\.(exe|msi|zip)$/i.test(f))
       .map(fileInfo);
   } catch { /* dossier absent */ }
-  res.json({ files, release });
+  res.json({ files, release, installer });
 });
 
 account.get('/api/account/downloads/:name', (req, res) => {

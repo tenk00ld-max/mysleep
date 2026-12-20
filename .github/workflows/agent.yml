@@ -1,11 +1,11 @@
-# Compile l'agent Windows et le publie dans les « Releases » du dépôt.
+# Compile l'agent Windows et son installateur, puis les publie dans les « Releases » du dépôt.
 # Le site propose ensuite automatiquement le lien de téléchargement.
 name: Agent Windows
 
 on:
   push:
     branches: [main]
-    paths: ['agent/**', '.github/workflows/agent.yml']
+    paths: ['agent/**', 'installer/**', '.github/workflows/agent.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,12 +28,22 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
           -o publish
 
-      - name: Empreinte SHA-256
+      - name: Installateur (Inno Setup)
         shell: pwsh
         run: |
-          $hash = (Get-FileHash publish/MySleepAgent.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  MySleepAgent.exe" | Out-File -Encoding ascii publish/MySleepAgent.exe.sha256
-          Write-Output "SHA-256 : $hash"
+          choco install innosetup -y --no-progress
+          $version = (Select-Xml -Path agent/MySleep.Agent/MySleep.Agent.csproj -XPath '//Version').Node.InnerText
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DSourceExe=..\publish\MySleepAgent.exe" installer\MySleepSetup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Empreintes SHA-256
+        shell: pwsh
+        run: |
+          foreach ($f in 'MySleepAgent.exe', 'MySleepSetup.exe') {
+            $hash = (Get-FileHash "publish/$f" -Algorithm SHA256).Hash.ToLower()
+            "$hash  $f" | Out-File -Encoding ascii "publish/$f.sha256"
+            Write-Output "$f SHA-256 : $hash"
+          }
 
       - name: Publier la version
         env:
@@ -41,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "agent-$(Get-Date -Format 'yyyy.MM.dd')-${{ github.run_number }}"
-          gh release create $tag publish/MySleepAgent.exe publish/MySleepAgent.exe.sha256 `
+          gh release create $tag publish/MySleepSetup.exe publish/MySleepSetup.exe.sha256 publish/MySleepAgent.exe publish/MySleepAgent.exe.sha256 `
             --title "MySleep Agent ($tag)" `
-            --notes "Agent Windows compilé automatiquement depuis le commit ${{ github.sha }}. Vérifie l'empreinte avec le fichier .sha256." `
+            --notes "MySleepSetup.exe : installateur recommandé (option écran de connexion et Ctrl+Alt+Suppr). MySleepAgent.exe : version sans installation. Compilés automatiquement depuis le commit ${{ github.sha }}. Vérifie les empreintes avec les fichiers .sha256." `
             --latest

@@ -123,8 +123,13 @@
         </section>
         <section class="panel" aria-labelledby="t-wake">
           <h3 id="t-wake">Réveil à distance</h3>
-          <p><span class="badge" data-tip="Aucun test de réveil n'a encore été fait">Non vérifié</span></p>
-          <p>Le réveil dépend de ta carte mère et de ta carte réseau. Une fois installé, l'agent testera ton matériel. MySleep n'affichera « réveil possible » qu'après un test réussi.</p>
+          <p>Ouvre « Réveil à distance » sur la carte de ton PC : l'agent analyse le matériel, puis un test met le PC en veille et vérifie qu'il revient. « ALLUMER MON PC » n'apparaît qu'après un test réussi.</p>
+          <p class="hint">Un PC complètement éteint ne peut pas être rallumé par MySleep : utilise la veille.</p>
+        </section>
+        <section class="panel history-panel" aria-labelledby="t-history">
+          <h3 id="t-history">Dernières connexions</h3>
+          <ul class="history" id="history"></ul>
+          <p class="hint" id="history-empty">Aucune connexion à distance pour l'instant.</p>
         </section>
       </div>
     </div>

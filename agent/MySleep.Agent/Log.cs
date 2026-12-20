@@ -2,13 +2,18 @@ using System.Text;
 
 namespace MySleep.Agent;
 
-/// <summary>Journal texte simple : %LOCALAPPDATA%\MySleep\logs\agent-AAAAMMJJ.log (7 jours gardés).</summary>
+/// <summary>
+/// Journal texte simple : %LOCALAPPDATA%\MySleep\logs\agent-AAAAMMJJ.log (7 jours gardés).
+/// En mode service (compte SYSTEM) : %ProgramData%\MySleep\logs (lisible par les administrateurs).
+/// </summary>
 internal static class Log
 {
     private static readonly object Gate = new();
 
     public static string Folder { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySleep", "logs");
+        Environment.GetFolderPath(System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem
+            ? Environment.SpecialFolder.CommonApplicationData
+            : Environment.SpecialFolder.LocalApplicationData), "MySleep", "logs");
 
     public static string CurrentFile => Path.Combine(Folder, $"agent-{DateTime.Now:yyyyMMdd}.log");
 

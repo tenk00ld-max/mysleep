@@ -16,8 +16,8 @@ const STATES = {
   unavailable: { label: 'NON DISPONIBLE',    button: 'PC INACCESSIBLE',    enabled: false },
 };
 
-// Le bureau à distance (phases 4 et 5) n'existe pas encore : le bouton reste grisé avec une explication.
-const REMOTE_READY = false;
+// Le bureau à distance demande une connexion temps réel avec l'agent (agent 0.3 ou plus récent).
+const remoteReady = (m) => m.live === true;
 
 function greeting() {
   const h = new Date().getHours();
@@ -57,9 +57,9 @@ function renderMachine(m) {
   let enabled = st.enabled === true || canWake;
   let button = st.enabled === 'wake' && !canWake ? 'PC INACCESSIBLE' : st.button;
   let tip = '';
-  if (st.enabled === true && !REMOTE_READY) {
+  if (st.enabled === true && !remoteReady(m)) {
     enabled = false;
-    tip = 'Le bureau à distance arrive dans une prochaine version de MySleep.';
+    tip = "Le PC n'a pas encore de connexion temps réel avec MySleep. Mets l'agent à jour ou attends quelques secondes.";
   } else if (st.enabled === 'wake' && !canWake) {
     tip = m.wake?.reason || 'Réveil à distance non vérifié sur ce PC.';
   }
@@ -77,6 +77,7 @@ function renderMachine(m) {
       <p class="hint machine-meta"></p>
       <p class="hint machine-info"></p>
       <p class="machine-latency" aria-live="polite"></p>
+      <details class="wake-box"><summary>Réveil à distance</summary><div class="wake-body"></div></details>
     </div>
     <div class="machine-actions">
       <span class="machine-go"><button class="btn btn--big" type="button" ${enabled ? '' : 'disabled'}></button></span>
@@ -92,8 +93,14 @@ function renderMachine(m) {
   ping.hidden = !(m.live && m.state === 'online');
   ping.addEventListener('click', () => testConnection(m, li));
   li.querySelector('.machine-hint').textContent = stateHint(m);
+  renderWake(m, li.querySelector('.wake-box'));
   li.querySelector('.machine-meta').textContent = [m.os, m.version && `agent ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
-  li.querySelector('.machine-go button').textContent = button;
+  const go = li.querySelector('.machine-go button');
+  go.textContent = button;
+  go.addEventListener('click', () => {
+    if (m.state === 'online') location.href = `remote.html?pc=${encodeURIComponent(m.id)}`;
+    else if (canWake) wakeMachine(m, go);
+  });
   if (tip) li.querySelector('.machine-go').dataset.tip = tip;
   initHold(li.querySelector('[data-hold-label]'), async () => {
     try {
@@ -138,6 +145,7 @@ function connectLive(onFirst) {
     try { msg = JSON.parse(e.data); } catch { return; }
     if (msg.type === 'machines') { showMachines(msg); onFirst?.(); onFirst = null; }
     if (msg.type === 'ping-result') onPingResult(msg);
+    if (msg.type === 'wake-result') onWakeResult(msg);
   });
   ws.addEventListener('close', (e) => {
     live = null;
@@ -171,6 +179,132 @@ function onPingResult(msg) {
   document.querySelectorAll('#machine-list .machine').forEach((li) => {
     if (li.dataset.id === msg.machineId) li.querySelector('.machine-latency').textContent = text;
   });
+}
+
+/* ---------- Réveil à distance (phase 8) ---------- */
+const openWake = new Set(); // cartes dont le panneau réveil est ouvert (garde l'état au rafraîchissement)
+let premiumUser = false;
+
+function wakeSend(type, m, extra = {}) {
+  if (!live) { toast('Connexion temps réel indisponible, réessaie dans un instant.', 'error'); return false; }
+  live.send(JSON.stringify({ type, machineId: m.id, ...extra }));
+  return true;
+}
+
+function wakeMachine(m, button) {
+  if (!wakeSend('wake-now', m)) return;
+  button.disabled = true;
+  button.textContent = 'DÉMARRAGE EN COURS';
+}
+
+const fmt = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+
+function renderWake(m, box) {
+  const w = m.wake || {};
+  box.open = openWake.has(m.id);
+  box.addEventListener('toggle', () => (box.open ? openWake.add(m.id) : openWake.delete(m.id)));
+  const body = box.querySelector('.wake-body');
+  const p = (text, cls = 'hint') => { const el = document.createElement('p'); el.className = cls; el.textContent = text; return el; };
+  const btn = (text, fn, disabled = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn--ghost btn--small';
+    b.textContent = text;
+    b.disabled = disabled;
+    b.addEventListener('click', fn);
+    return b;
+  };
+  const online = m.state === 'online' && m.live;
+  const parts = [];
+  if (w.possible) parts.push(p('Réveil à la demande vérifié : le bouton « ALLUMER MON PC » apparaît quand ce PC est en veille.', 'wake-ok'));
+  else if (w.reason) parts.push(p(w.reason));
+
+  if (w.analyzed) {
+    const c = w.capabilities || {};
+    const list = document.createElement('ul');
+    list.className = 'wake-facts';
+    const fact = (ok, text) => { const li = document.createElement('li'); li.dataset.ok = ok === true ? 'oui' : ok === false ? 'non' : '?'; li.textContent = text; list.append(li); };
+    fact(c.timer, `Réveil programmé : ${w.verified.timer ? `vérifié le ${fmt(w.verified.timer)}` : c.timer ? 'possible, à tester' : 'impossible'}`);
+    fact(c.wol, `Réveil par le réseau : ${w.verified.wol ? `vérifié le ${fmt(w.verified.wol)}` : c.wol ? 'possible, à tester' : 'impossible'}`);
+    if (w.adapter) fact(!w.adapter.usb, `Carte réseau : ${w.adapter.name}${w.adapter.usb ? ' (USB)' : ''}`);
+    fact(w.relayLive, w.relayLive ? 'Un autre PC MySleep est allumé sur le même réseau (relais)' : 'Aucun autre PC MySleep allumé sur ce réseau pour relayer le signal');
+    fact(false, 'Depuis un arrêt complet : impossible (utilise la veille)');
+    parts.push(list);
+    for (const n of c.notes || []) parts.push(p(n));
+    parts.push(p(`Analyse du ${fmt(w.reportAt)}.`));
+  }
+  if (w.lastTest) parts.push(p(`Dernier test (${w.lastTest.mode === 'timer' ? 'réveil programmé' : 'réseau'}, ${fmt(w.lastTest.at)}) : ${w.lastTest.ok ? 'réussi' : 'échoué'}. ${w.lastTest.detail}`, w.lastTest.ok ? 'wake-ok' : 'wake-ko'));
+  if (w.testing) parts.push(p(`Test en cours depuis ${fmt(w.testing.startedAt)}… le PC va se mettre en veille puis revenir.`, 'wake-ok'));
+
+  const actions = document.createElement('div');
+  actions.className = 'wake-actions';
+  actions.append(btn(w.analyzed ? 'Analyser à nouveau' : 'Analyser ce PC', () => wakeSend('wake-diagnose', m), !online));
+  if (w.analyzed && !w.testing) {
+    const confirmSleep = (mode, text) => () => {
+      if (confirm(`${text}\n\nCe PC va se mettre en VEILLE dans quelques secondes. Enregistre ton travail. Continuer ?`)) wakeSend('wake-test', m, { mode });
+    };
+    if (w.capabilities?.timer) actions.append(btn('Tester le réveil programmé', confirmSleep('timer', 'Le PC doit se réveiller seul 2 minutes après la mise en veille.'), !online));
+    if (w.capabilities?.wol) actions.append(btn('Tester le réveil réseau', confirmSleep('wol', 'Ton autre PC enverra le signal de réveil 1 minute après la mise en veille.'), !online || !w.relayLive));
+  }
+  parts.push(actions);
+
+  // Réveil programmé (Premium)
+  if (w.capabilities?.timer) {
+    const sched = document.createElement('div');
+    sched.className = 'wake-schedule';
+    if (!premiumUser) {
+      sched.append(p('Réveil programmé à une heure choisie : réservé à Premium.'));
+    } else {
+      for (const s of w.schedules || []) {
+        const row = document.createElement('p');
+        row.className = 'hint';
+        row.textContent = `Réveil le ${fmt(s.at)} `;
+        row.append(btn('Annuler', () => wakeSend('wake-cancel', m, { id: s.id }), !online));
+        sched.append(row);
+      }
+      const input = document.createElement('input');
+      input.type = 'datetime-local';
+      input.className = 'input input--small';
+      input.setAttribute('aria-label', 'Date et heure du réveil');
+      sched.append(input, btn('Programmer un réveil', () => {
+        const at = new Date(input.value).getTime();
+        if (!input.value || Number.isNaN(at)) { toast('Choisis une date et une heure.', 'error'); return; }
+        wakeSend('wake-schedule', m, { at });
+      }, !online));
+      if (!online) sched.append(p('Le PC doit être allumé pour enregistrer un réveil.'));
+    }
+    parts.push(sched);
+  }
+  if (!online && !w.analyzed) parts.push(p("Allume le PC une fois (avec l'agent) pour lancer l'analyse."));
+  body.replaceChildren(...parts);
+}
+
+function onWakeResult(msg) {
+  toast(msg.text, msg.ok ? 'ok' : 'error');
+  if (!msg.ok && msg.action === 'now') loadMachines().catch(() => {});
+}
+
+/* ---------- Historique des connexions ---------- */
+const END_REASONS = {
+  'arrêtée': 'fermée', 'durée-max': 'durée max (2 h)', 'remplacée': 'remplacée', 'pc-déconnecté': 'PC déconnecté',
+  'navigateur-fermé': 'fenêtre fermée', 'connexion-impossible': 'connexion impossible', 'coupée-sur-le-pc': 'coupée depuis le PC',
+  'pc-en-veille': 'PC en veille', 'serveur-redémarré': 'serveur redémarré',
+};
+async function loadHistory() {
+  const { connections, days } = await get('/api/account/connections');
+  const ul = $('#history');
+  $('#history-empty').hidden = connections.length > 0;
+  $('#history-empty').textContent = `Aucune connexion à distance ces ${days} derniers jours.`;
+  ul.replaceChildren(...connections.slice(0, 8).map((c) => {
+    const li = document.createElement('li');
+    const dur = c.connectedAt && c.endedAt ? Math.max(1, Math.round((c.endedAt - c.connectedAt) / 60000)) : null;
+    li.innerHTML = '<strong></strong><span class="hint"></span><p class="hint"></p>';
+    li.querySelector('strong').textContent = c.machine;
+    li.querySelector('span').textContent = formatDate(c.startedAt);
+    li.querySelector('p').textContent = [c.device, c.endedAt ? (dur ? `${dur} min` : 'pas de connexion établie') : 'en cours',
+      c.reason && (END_REASONS[c.reason] || c.reason), c.relay && 'relais'].filter(Boolean).join(' · ');
+    return li;
+  }));
 }
 
 /* ---------- Relier un PC ---------- */
@@ -227,6 +361,7 @@ async function main() {
   let user;
   try { user = await initAppShell(); } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); return; }
 
+  premiumUser = user.plan?.id === 'premium';
   $('#greeting').textContent = `${greeting()}, ${user.profile.displayName}`;
   $('#acc-username').textContent = user.username;
   $('#acc-email').textContent = user.email;
@@ -255,6 +390,7 @@ async function main() {
   } catch (err) {
     if (!handleAuthError(err)) toast(err.message, 'error');
   }
+  loadHistory().catch(() => {});
   // Mises à jour en direct ; si le canal temps réel est coupé, on recharge toutes les 15 s.
   connectLive();
   setInterval(() => { if (!document.hidden && !live) loadMachines().catch(() => {}); }, 15000);

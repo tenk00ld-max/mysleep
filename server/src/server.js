@@ -9,6 +9,7 @@ import { auth } from './routes/auth.js';
 import { account } from './routes/account.js';
 import { agent } from './routes/agent.js';
 import { billing, stripeWebhook } from './routes/billing.js';
+import { connections } from './connections.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -67,6 +68,7 @@ app.use(auth);
 app.use(agent);
 app.use(account);
 app.use(billing);
+app.use(connections);
 
 // Pages de l'espace connecté : accessibles seulement avec une session complète.
 app.use('/app', (req, res, next) => {

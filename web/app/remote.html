@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="../js/boot.js"></script>
+  <title>Bureau à distance, MySleep</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="../css/mysleep.css">
+</head>
+<body class="remote-page">
+  <div class="remote" id="remote">
+    <div class="remote-stage" id="stage">
+      <video id="screen" autoplay playsinline muted tabindex="0" aria-label="Écran du PC à distance"></video>
+      <div class="remote-overlay" id="overlay" role="status" aria-live="polite">
+        <span data-art="lune" data-size="64"></span>
+        <p class="remote-overlay-title" id="overlay-title">Connexion en cours…</p>
+        <p class="hint" id="overlay-text">On prévient ton PC.</p>
+        <div class="remote-overlay-actions">
+          <button type="button" class="btn btn--small" id="retry" hidden>Réessayer</button>
+          <a class="btn btn--ghost btn--small" href="dashboard.html">Retour à mes PC</a>
+        </div>
+      </div>
+      <div class="remote-drop" id="drop" hidden><p>Lâche le fichier pour l'envoyer sur le PC</p></div>
+    </div>
+
+    <div class="remote-bar" id="bar">
+      <button type="button" class="remote-handle" id="bar-handle" aria-expanded="true" aria-controls="bar-tools" data-tip="Afficher / cacher la barre">
+        <span data-art="lune" data-size="20"></span><span class="remote-name" id="pc-name">MySleep</span>
+        <span class="remote-dot" id="net-dot" aria-hidden="true"></span>
+      </button>
+      <div class="remote-tools" id="bar-tools">
+        <label class="remote-field" data-tip="Qualité de l'image">
+          <span class="sr-only">Qualité</span>
+          <select id="quality">
+            <option value="eco">Éco · 720p</option>
+            <option value="equilibre" selected>Équilibré · 1080p</option>
+            <option value="fluide">Fluide · 60 i/s</option>
+            <option value="max">Max · jusqu’à 4K 120</option>
+          </select>
+        </label>
+        <button type="button" class="remote-btn" id="btn-sound" data-tip="Activer le son">Son</button>
+        <button type="button" class="remote-btn" id="btn-game" data-tip="Mode jeu : souris capturée et toutes les touches envoyées (Échap longtemps pour sortir)">Mode jeu</button>
+        <button type="button" class="remote-btn" id="btn-full" data-tip="Plein écran">Plein écran</button>
+        <button type="button" class="remote-btn" id="btn-clip-send" data-tip="Envoyer ton presse-papiers au PC">Coller vers le PC</button>
+        <button type="button" class="remote-btn" id="btn-clip-get" data-tip="Copier le presse-papiers du PC ici">Copier du PC</button>
+        <button type="button" class="remote-btn" id="btn-cad" data-tip="Envoyer Ctrl + Alt + Suppr">Ctrl Alt Suppr</button>
+        <label class="remote-btn" id="btn-file" data-tip="Envoyer un fichier dans Téléchargements\MySleep (Premium)">
+          Fichier<input type="file" id="file-input" hidden>
+        </label>
+        <button type="button" class="remote-btn" id="btn-stats" aria-pressed="false" data-tip="Mesures en direct">Mesures</button>
+        <button type="button" class="remote-btn remote-btn--stop" id="btn-stop">Déconnecter</button>
+      </div>
+      <p class="remote-timer hint" id="timer" hidden></p>
+    </div>
+
+    <dl class="remote-stats" id="stats" hidden></dl>
+  </div>
+  <script type="module" src="../js/remote.js"></script>
+</body>
+</html>

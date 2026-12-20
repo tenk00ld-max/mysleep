@@ -13,6 +13,7 @@ import { db, save, findUserById } from '../db.js';
 import { randomToken, sha256, randomId, rateLimit, safeEqual } from '../security.js';
 import { requireAuth } from '../sessions.js';
 import { planOf } from '../plans.js';
+import { wakeView } from '../wake.js';
 
 export const agent = Router();
 
@@ -35,13 +36,21 @@ function pairingCode() {
 const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** État affiché : uniquement ce que l'agent a réellement dit, et quand. */
-export function machineView(m, index, limit) {
+/** Un autre PC du compte, connecté en temps réel depuis la même adresse Internet (même box) ? */
+export function relayFor(user, m) {
+  if (!m.lastIp) return null;
+  return (user?.machines || []).find((x) => x.id !== m.id && liveMachines.has(x.id) && x.lastIp === m.lastIp) || null;
+}
+
+export function machineView(m, index, limit, user = null) {
   const live = liveMachines.has(m.id);
   const fresh = live || (m.lastSeen && Date.now() - m.lastSeen < STALE_MS);
   let state = 'unavailable';
   if (m.reported === 'online' && fresh) state = 'online';
   else if (m.reported === 'sleeping') state = 'sleeping';
   else if (m.reported === 'offline') state = 'offline';
+  if (!live && m.wake?.wakingUntil > Date.now()) state = 'waking';
+  const premium = user ? planOf(user).id === 'premium' : false;
   return {
     id: m.id,
     name: m.name,
@@ -51,8 +60,7 @@ export function machineView(m, index, limit) {
     lastSeen: m.lastSeen,
     reportedAt: m.reportedAt,
     state,
-    // Le réveil à distance n'est pas encore vérifié sur ce matériel (phase 7).
-    wake: { possible: false, reason: 'Réveil à distance pas encore configuré' },
+    wake: wakeView(m, { relayLive: Boolean(relayFor(user, m)), premium }),
     locked: index >= limit, // au-delà de la limite de l'offre (ex. après la fin de Premium)
     live,
     info: m.info || null,
@@ -64,7 +72,7 @@ agent.get('/api/account/machines', requireAuth, (req, res) => {
   const user = findUserById(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Compte introuvable.', code: 'stage' });
   const limit = planOf(user).limits.machines;
-  const list = (user.machines || []).map((m, i) => machineView(m, i, limit));
+  const list = (user.machines || []).map((m, i) => machineView(m, i, limit, user));
   const pairing = (db.pairings || []).find((p) => p.userId === user.id && p.expiresAt > Date.now());
   res.json({ machines: list, limit, pairingExpiresAt: pairing?.expiresAt || null });
 });

@@ -1,15 +1,21 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Text.Json;
 using Microsoft.Win32;
+using MySleep.Agent.Remote;
+using MySleep.Agent.Wake;
+using MySleep.Core;
 
 namespace MySleep.Agent;
 
 /// <summary>
-/// L'agent vit près de l'horloge. Une fois relié, il envoie toutes les 30 secondes un
-/// « battement de cœur » au site pour dire que le PC est allumé, et prévient quand le
-/// PC part en veille ou s'éteint. Il n'exécute aucune commande reçue de l'extérieur.
+/// L'agent vit près de l'horloge. Une fois relié, il garde une connexion temps réel avec le site
+/// (ou, à défaut, envoie un « battement de cœur » toutes les 30 secondes), prévient quand le PC
+/// part en veille ou s'éteint, et accepte les sessions de bureau à distance ouvertes par le site
+/// pour le compte propriétaire. Il n'exécute aucune commande Windows reçue de l'extérieur :
+/// seuls les messages d'une liste fermée sont acceptés (voir MySleep.Core.LiveChannel).
 /// </summary>
-internal sealed class TrayApp : ApplicationContext
+internal sealed class TrayApp : ApplicationContext, ILiveHandler
 {
     private readonly AgentConfig _config = AgentConfig.Load();
     private readonly ServerClient _client = new();
@@ -19,6 +25,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _open = new("Ouvrir MySleep");
     private readonly ToolStripMenuItem _pair = new("Relier ce PC…");
     private readonly ToolStripMenuItem _unpair = new("Délier ce PC");
+    private readonly ToolStripMenuItem _accept = new("Accepter les connexions à distance") { CheckOnClick = true, Checked = true };
+    private readonly ToolStripMenuItem _disconnect = new("Couper la session à distance") { Visible = false };
+    private readonly ToolStripMenuItem _serviceMode = new("Écran de connexion et Ctrl+Alt+Suppr…") { Visible = false };
     private readonly ToolStripMenuItem _autostart = new("Lancer au démarrage de Windows") { CheckOnClick = true };
     private readonly ToolStripMenuItem _log = new("Ouvrir le journal");
     private readonly ToolStripMenuItem _quit = new("Quitter");
@@ -26,6 +35,10 @@ internal sealed class TrayApp : ApplicationContext
     private readonly SynchronizationContext _ui;
 
     private readonly LiveChannel _live;
+    private readonly SessionHost _sessions;
+    private readonly WinServices _services;
+    private readonly WakeHandler _wakeHandler;
+    private SessionBanner? _banner;
     private CancellationTokenSource _wake = new();
     private bool _infoSent;
     private TimeSpan _interval = TimeSpan.FromSeconds(30);
@@ -36,12 +49,23 @@ internal sealed class TrayApp : ApplicationContext
     {
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         Log.Cleanup();
-        _live = new LiveChannel(() => _config, OnLiveStatus, () => OnUi(HandleUnpaired));
+        CoreLog.Sink = (level, msg) =>
+        {
+            if (level == "ERREUR") Log.Error(msg); else if (level == "ATTENTION") Log.Warn(msg); else Log.Info(msg);
+        };
+        _live = new LiveChannel(this, $"MySleepAgent/{AgentInfo.Version}");
+        _services = new WinServices(systemMode: false, notify: msg => OnUi(() => _tray.ShowBalloonTip(5000, "MySleep", msg, ToolTipIcon.Info)));
+        _sessions = new SessionHost(_services, msg => _live.SendAsync(msg));
+        _sessions.ActiveChanged += viewer => OnUi(() => ShowSession(viewer));
+        _live.Sessions = _sessions;
+        _wakeHandler = new WakeHandler(msg => _live.SendAsync(msg), OnUi);
 
         _menu.Items.AddRange([
             _status,
             new ToolStripSeparator(),
             _open, _pair, _unpair,
+            new ToolStripSeparator(),
+            _disconnect, _accept, _serviceMode,
             new ToolStripSeparator(),
             _autostart, _log,
             new ToolStripSeparator(),
@@ -51,6 +75,14 @@ internal sealed class TrayApp : ApplicationContext
         _pair.Click += (_, _) => ShowPairForm();
         _unpair.Click += (_, _) => Unpair();
         _autostart.CheckedChanged += (_, _) => SafeAutostart(_autostart.Checked);
+        _accept.CheckedChanged += (_, _) =>
+        {
+            _sessions.AcceptConnections = _accept.Checked;
+            if (!_accept.Checked) _sessions.StopAll("refusée-sur-le-pc");
+            Log.Info(_accept.Checked ? "Connexions à distance autorisées" : "Connexions à distance refusées depuis le menu");
+        };
+        _disconnect.Click += (_, _) => _sessions.StopAll("coupée-sur-le-pc");
+        _serviceMode.Click += (_, _) => ToggleServiceMode();
         _log.Click += (_, _) => OpenPath(File.Exists(Log.CurrentFile) ? Log.CurrentFile : Log.Folder);
         _quit.Click += (_, _) => ExitThread();
         _menu.Opening += (_, _) => _autostart.Checked = Autostart.IsEnabled;
@@ -94,7 +126,13 @@ internal sealed class TrayApp : ApplicationContext
         {
             var delay = _interval;
             // Le canal temps réel remplace les battements HTTP quand il est ouvert.
-            if (_config.IsPaired && !_suspended && !_live.Connected)
+            if (Service.MySleepService.Manages())
+            {
+                // Le service MySleep a la connexion : l'agent ne fait qu'afficher l'état.
+                if (_live.Connected) _live.Disconnect();
+                OnUi(() => { RefreshMenu(); SetStatus("Géré par le service MySleep (écran de connexion inclus)", PixelIcon.Menthe); });
+            }
+            else if (_config.IsPaired && !_suspended && !_live.Connected)
             {
                 try
                 {
@@ -145,14 +183,45 @@ internal sealed class TrayApp : ApplicationContext
         return r;
     }
 
-    private void OnLiveStatus(string status, string? account) => OnUi(() =>
+    // ---------- Canal temps réel (ILiveHandler) ----------
+
+    (string Server, string Token)? ILiveHandler.Credentials()
+    {
+        if (!_config.IsPaired || _suspended || Service.MySleepService.Manages()) return null;
+        var token = _config.GetToken();
+        return token is null ? null : (_config.ServerUrl, token);
+    }
+
+    object ILiveHandler.HelloInfo() => SystemInfo.Collect();
+
+    void ILiveHandler.OnWelcome(string? account, bool locked) => OnUi(() =>
     {
         if (account is not null) _config.Account = account;
-        if (status == "locked")
+        if (locked)
             SetStatus($"En pause : l'offre de {account} permet moins de PC", PixelIcon.LuneOmbre);
         else
             SetStatus($"En ligne (temps réel) · relié à {account}", PixelIcon.Menthe);
     });
+
+    void ILiveHandler.OnUnpaired() => OnUi(HandleUnpaired);
+
+    Task ILiveHandler.OnWakeMessageAsync(string type, JsonElement msg) => _wakeHandler.HandleAsync(type, msg);
+
+    /// <summary>Bandeau visible sur le PC pendant toute la session à distance.</summary>
+    private void ShowSession(string? viewer)
+    {
+        _banner?.Close();
+        _banner = null;
+        _disconnect.Visible = viewer is not null;
+        if (viewer is null)
+        {
+            SetStatus($"En ligne (temps réel) · relié à {_config.Account}", PixelIcon.Menthe);
+            return;
+        }
+        SetStatus($"Session à distance : {viewer}", PixelIcon.Or);
+        _banner = new SessionBanner(viewer, () => _sessions.StopAll("coupée-sur-le-pc"));
+        _banner.Show();
+    }
 
     /// <summary>Le site ne reconnaît plus ce PC (oublié depuis la page Mes PC).</summary>
     private void HandleUnpaired()
@@ -190,6 +259,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             _suspended = true;
             Log.Info("Le PC part en veille");
+            _sessions.StopAll("pc-en-veille");
             SendFinalState("sleeping");
         }
         else if (e.Mode == PowerModes.Resume)
@@ -240,6 +310,8 @@ internal sealed class TrayApp : ApplicationContext
             _config.Save();
             Log.Info($"PC relié au compte {r.Account} sur {server}");
             if (!Autostart.IsEnabled) SafeAutostart(true);
+            // Service installé (option de l'installateur) : on lui confie la liaison (une fenêtre UAC s'affiche).
+            if (Service.MySleepService.IsInstalled()) RunElevated("--use-service");
             RefreshMenu();
             SetStatus($"Relié à {r.Account}", PixelIcon.Menthe);
             _tray.ShowBalloonTip(6000, "MySleep", $"Ce PC est relié au compte {r.Account}. Il apparaît maintenant sur le site.", ToolTipIcon.Info);
@@ -268,6 +340,7 @@ internal sealed class TrayApp : ApplicationContext
             "Délier ce PC ? Il n'enverra plus son état au site. Pense aussi à l'oublier depuis la page Mes PC.",
             "MySleep Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (answer != DialogResult.Yes) return;
+        if (Service.MySleepService.Manages()) RunElevated("--leave-service");
         _config.Forget();
         Log.Info("PC délié localement");
         RefreshMenu();
@@ -282,6 +355,35 @@ internal sealed class TrayApp : ApplicationContext
         _unpair.Visible = _config.IsPaired;
         _open.Enabled = !string.IsNullOrEmpty(_config.ServerUrl);
         _autostart.Checked = Autostart.IsEnabled;
+        var installed = Service.MySleepService.IsInstalled();
+        _serviceMode.Visible = installed && _config.IsPaired;
+        _serviceMode.Text = Service.MySleepService.Manages()
+            ? "Revenir au mode simple (sans écran de connexion)…"
+            : "Activer l'écran de connexion et Ctrl+Alt+Suppr…";
+    }
+
+    private void ToggleServiceMode()
+    {
+        if (Service.MySleepService.Manages()) RunElevated("--leave-service");
+        else RunElevated("--use-service");
+        RefreshMenu();
+        WakeLoop();
+    }
+
+    /// <summary>Relance l'agent avec les droits administrateur (Windows affiche sa fenêtre UAC).</summary>
+    private static bool RunElevated(string argument)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, argument) { UseShellExecute = true, Verb = "runas" });
+            p?.WaitForExit(60_000);
+            return p?.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Log.Info("Droits administrateur refusés");
+            return false;
+        }
     }
 
     private void SetStatus(string text, Color dot)
@@ -320,7 +422,9 @@ internal sealed class TrayApp : ApplicationContext
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionEnding -= OnSessionEnding;
+        _sessions.StopAll("agent-fermé");
         _stop.Cancel();
+        _services.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _menu.Dispose();

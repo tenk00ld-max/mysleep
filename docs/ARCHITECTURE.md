@@ -59,12 +59,12 @@ Contraintes qui pèsent le plus sur l'architecture :
 ### B. MySleep Agent (Windows, C#)
 - **.NET 10 (LTS)**, application en arrière-plan avec icône dans la zone de notification.
 - Capture d'écran : **DXGI Desktop Duplication** (rapide, accès direct à l'image dans la carte graphique).
-- Encodage H.264 : **FFmpeg** avec encodeurs matériels `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD), repli logiciel `libx264` (preset ultrafast, tune zerolatency).
-- WebRTC côté C# : bibliothèque **SIPSorcery** (WebRTC en C# pur, maintenue, compatible Chrome). Elle reçoit les images déjà encodées.
+- Encodage vidéo : **VP8 logiciel** (libvpx, via SIPSorceryMedia.Encoders), décodé nativement par Chrome. Simple et fiable, mais il utilise le processeur : la 4K à 120 i/s n'est en général pas atteignable ; l'agent baisse alors les images par seconde tout seul et la page « Mesures » affiche les vraies valeurs. Un encodeur matériel (H.264 NVENC/QSV/AMF) reste une amélioration possible.
+- WebRTC côté C# : bibliothèque **SIPSorcery** (WebRTC en C# pur, compatible Chrome). Image VP8 + son Opus + canal de données (souris, clavier, presse-papiers, fichiers), le tout chiffré DTLS-SRTP de bout en bout.
 - Entrées : API Windows `SendInput` (souris absolue, molette, clavier via scancodes).
 - Son : capture **WASAPI loopback** (bibliothèque NAudio) puis encodage Opus.
 - Démarrage automatique : tâche planifiée « à l'ouverture de session » (configurable).
-- Limite connue : une application normale **ne voit pas** l'écran de connexion Windows ni les fenêtres UAC (bureau sécurisé). Pour cela il faut un service Windows (compte SYSTEM) qui lance l'agent dans la session active. Prévu en phase 9/10.
+- Écran de connexion et UAC : une application normale ne les voit pas (bureau sécurisé). Avec l'option de l'installateur, le **service MySleep** (compte SYSTEM) lance un assistant dans la session affichée ; il suit le bureau actif et peut envoyer Ctrl+Alt+Suppr (SendSAS).
 
 ### C. Serveur MySleep (Node.js)
 - **Node.js 24 LTS**, bibliothèque `ws` pour WebSocket, API HTTP en Node natif + petites dépendances bien connues.
@@ -167,13 +167,15 @@ Estimation pour un projet personnel, à raison de quelques soirées par semaine.
 |---|---|---|---|
 | 1 ✅ | Interface web complète (présentation, connexion, inscription, profil, installation) | 1 semaine | Toutes les pages s'affichent sur Chromebook et sur mobile. La page « bureau à distance » arrivera avec le streaming (phase 5). |
 | 2 ✅ | Serveur Node.js + authentification (e-mail, Google, A2F, sessions) | 1 à 2 semaines | Connexion par mot de passe, sessions, déconnexion globale. |
-| 3 ✅ (1re version) | Agent Windows C# (squelette) | 1 semaine | L'agent démarre, s'affiche dans la zone de notification, s'appaire. |
+| 3 ✅ | Agent Windows C# (squelette) | 1 semaine | L'agent démarre, s'affiche dans la zone de notification, s'appaire. |
 | 4 ✅ | Communication agent ↔ serveur | 1 semaine | Le tableau de bord affiche le **vrai** état du PC. |
-| 5 | Capture + streaming vidéo | 2 à 3 semaines | Tu vois ton bureau dans Chrome. |
-| 6 | Souris et clavier | 1 semaine | Tu pilotes ton PC. |
-| 7 | Son + profils de qualité | 1 à 2 semaines | Tu entends le PC, tu changes de profil. |
-| 8 | Réveil à distance | 1 à 2 semaines (+ matériel) | Diagnostic du matériel, réveil réel testé. |
-| 9 | Optimisation latence, service SYSTEM | 2 semaines | Latence mesurée, accès à l'écran de connexion. |
-| 10 | Installateur + déploiement VPS | 1 semaine | Installation propre sur le PC, site en HTTPS public. |
+| 5 ✅* | Capture + streaming vidéo | 2 à 3 semaines | Tu vois ton bureau dans Chrome. |
+| 6 ✅* | Souris et clavier | 1 semaine | Tu pilotes ton PC. |
+| 7 ✅* | Son + profils de qualité | 1 à 2 semaines | Tu entends le PC, tu changes de profil. |
+| 8 ✅* | Réveil à distance | 1 à 2 semaines (+ matériel) | Diagnostic du matériel, réveil réel testé. |
+| 9 ✅* | Optimisation latence, service SYSTEM | 2 semaines | Latence mesurée, accès à l'écran de connexion. |
+| 10 (installateur ✅*, hébergement à faire) | Installateur + déploiement | 1 semaine | Installation propre sur le PC, site en HTTPS public. |
 
 Total : environ **3 à 4 mois** de travail régulier. La phase 5 est la plus longue et la plus technique.
+
+\* Vérifié de bout en bout dans Chrome avec un « PC de test » Linux qui utilise le vrai cœur de l'agent (`MySleep.Core` : WebRTC, VP8, Opus, canal de données) : image décodée, souris, clavier, son, presse-papiers, fichiers, limites des offres, réveil (avec de faux agents). Les parties propres à Windows (capture DXGI/GDI, SendInput, son WASAPI, service SYSTEM, diagnostic d'alimentation, installateur) **compilent mais n'ont pas encore été essayées sur un vrai PC Windows**.

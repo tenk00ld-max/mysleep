@@ -28,6 +28,7 @@ internal static class PixelIcon
     public static readonly Color Menthe = ColorTranslator.FromHtml("#8fe3b0");
     public static readonly Color Gris = ColorTranslator.FromHtml("#7c83b8");
     public static readonly Color Rose = ColorTranslator.FromHtml("#ff7a8a");
+    public static readonly Color Or = ColorTranslator.FromHtml("#ffc94a");
     public static readonly Color Nuit = ColorTranslator.FromHtml("#0d0e1a");
 
     /// <summary>Icône 32 × 32 : la lune, avec un point d'état en bas à droite.</summary>

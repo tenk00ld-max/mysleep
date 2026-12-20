@@ -1,7 +1,6 @@
 // Offres MySleep : Gratuit et Premium, avec les limites de chacune.
-// Les limites de streaming (résolution, FPS, durée) seront appliquées par l'agent
-// quand le bureau à distance existera ; le nombre de PC et les bonus de profil
-// sont appliqués dès maintenant.
+// Limites appliquées : nombre de PC (serveur), résolution / FPS / envoi de fichiers
+// (transmis à l'agent à chaque session), durée des sessions et relais TURN (serveur).
 import { config } from './config.js';
 
 export const PLAN_LIMITS = {

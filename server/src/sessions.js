@@ -98,10 +98,17 @@ export function loadSession(req, _res, next) {
   next();
 }
 
+// Prévenu quand des sessions disparaissent (le canal temps réel coupe alors les onglets concernés).
+const removedListeners = [];
+export const onSessionsRemoved = (fn) => removedListeners.push(fn);
+
 export function removeSessions(predicate) {
   const before = db.sessions.length;
   db.sessions = db.sessions.filter((s) => !predicate(s));
-  if (db.sessions.length !== before) save();
+  if (db.sessions.length !== before) {
+    save();
+    for (const fn of removedListeners) queueMicrotask(fn);
+  }
   return before - db.sessions.length;
 }
 
