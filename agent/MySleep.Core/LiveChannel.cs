@@ -90,6 +90,30 @@ public sealed class LiveChannel(ILiveHandler handler, string userAgent)
         CoreLog.Info("Canal temps réel ouvert");
         await SendAsync(new { type = "hello", version = userAgent.Split('/').Last(), info = handler.HelloInfo() }, stop);
 
+        // Petit message toutes les 4 minutes : certains hébergeurs gratuits (Render) mettent le site
+        // en pause après 15 min sans message reçu, ce qui couperait ce canal.
+        using var keepAliveStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        _ = KeepAliveAsync(ws, keepAliveStop.Token);
+        try { await ListenAsync(ws, stop); }
+        finally { keepAliveStop.Cancel(); }
+    }
+
+    /// <summary>Intervalle du message d'entretien (modifiable pour les tests).</summary>
+    public static TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromMinutes(4);
+
+    private async Task KeepAliveAsync(ClientWebSocket ws, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            await Delay(KeepAliveInterval, ct);
+            if (ct.IsCancellationRequested || ws.State != WebSocketState.Open) return;
+            try { await SendAsync(new { type = "keepalive" }, ct); }
+            catch { return; } // canal coupé : la boucle principale reconnecte
+        }
+    }
+
+    private async Task ListenAsync(ClientWebSocket ws, CancellationToken stop)
+    {
         var buffer = new byte[16 * 1024];
         while (ws.State == WebSocketState.Open && !stop.IsCancellationRequested)
         {

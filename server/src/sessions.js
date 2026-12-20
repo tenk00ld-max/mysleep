@@ -6,7 +6,7 @@
 //   totp-setup  : compte créé, il reste à activer la double authentification
 //   totp        : mot de passe correct, il reste à saisir le code A2F
 //   full        : connecté
-import { db, save } from './db.js';
+import { db, save, touch } from './db.js';
 import { config } from './config.js';
 import { randomToken, sha256, randomId } from './security.js';
 
@@ -89,7 +89,7 @@ export function loadSession(req, _res, next) {
     if (s && s.expiresAt > now) {
       s.lastSeen = now;
       s.expiresAt = expiryFor(s.stage, s.createdAt);
-      save();
+      touch(); // prolongation de session : pas besoin d'écrire à chaque clic
       req.session = s;
     } else if (s) {
       removeSessions((x) => x === s);

@@ -162,7 +162,16 @@ export async function stripeWebhook(req, res) {
       }
     } else if (event.type.startsWith('customer.subscription.')) {
       const user = findUserById(obj.metadata?.userId) || db.users.find((u) => u.stripeCustomerId === obj.customer);
-      if (user) applySubscription(user, obj);
+      const current = user?.subscription;
+      // Stripe ne garantit pas l'ordre des événements : on ignore un événement plus ancien que
+      // le dernier appliqué, et la fin d'un ancien abonnement ne coupe pas un abonnement plus récent.
+      const stale = current?.id === obj.id && current.eventAt && event.created < current.eventAt;
+      const otherEnded = current?.id && current.id !== obj.id && ['active', 'trialing'].includes(current.status)
+        && !['active', 'trialing'].includes(obj.status);
+      if (user && !stale && !otherEnded) {
+        applySubscription(user, obj);
+        user.subscription.eventAt = event.created;
+      }
     }
   } catch (err) {
     console.error('[MySleep] Webhook Stripe :', err.message);

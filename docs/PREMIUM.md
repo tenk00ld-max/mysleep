@@ -43,7 +43,7 @@ Les limites de chaque offre sont dans `server/src/plans.js`.
 
    Copie le « secret de signature » dans `STRIPE_WEBHOOK_SECRET`.
 6. Dans **Paramètres → Portail client**, active le portail : c'est là que tes clients gèrent leurs factures et leur carte.
-7. Sur Render, ajoute ces variables dans **Environment**, puis redéploie.
+7. Sur Render, ajoute ces variables dans **Environment**, puis redéploie (pas à pas complet : [HEBERGEMENT-GRATUIT.md](HEBERGEMENT-GRATUIT.md)).
 
 L'engagement d'un an est appliqué par MySleep : une résiliation pendant l'engagement programme l'arrêt à la fin des 12 mois (`cancel_at`).
 

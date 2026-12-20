@@ -13,6 +13,12 @@ L'architecture complète, les difficultés techniques (dont le réveil par clé 
 
 ---
 
+## Mettre le site en ligne gratuitement (Render + Neon + Brevo + Stripe test)
+
+Tout se fait depuis Chrome, sans rien installer : suis [`docs/HEBERGEMENT-GRATUIT.md`](docs/HEBERGEMENT-GRATUIT.md) (environ 30 minutes).
+
+---
+
 ## Lancer le site depuis un Chromebook (sans rien installer)
 
 1. Ouvre **https://stackblitz.com/github/tenk00ld-max/mysleep** dans Chrome.
@@ -81,7 +87,7 @@ Copie `server/.env.example` en `server/.env` et remplis ce dont tu as besoin, pu
 
 ## Où sont les données ?
 
-- Comptes et sessions : `server/data/db.json` (créé automatiquement). **Ne le partage jamais.**
+- Comptes et sessions : `server/data/db.json` (créé automatiquement), ou la base Postgres si `DATABASE_URL` est défini (obligatoire en ligne sur Render gratuit). **Ne les partage jamais.**
 - Mots de passe : seulement une empreinte scrypt, jamais le mot de passe lui-même.
 - Installateur de l'agent : à déposer dans `server/downloads/` ; il apparaîtra tout seul sur la page « Installer l'agent ».
 

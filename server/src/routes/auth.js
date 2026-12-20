@@ -81,9 +81,14 @@ auth.post('/api/auth/email/start', async (req, res) => {
     id: randomId(), email, codeHash: sha256(code), attempts: 0, verified: false, googleId: null,
     expiresAt: Date.now() + CODE_MINUTES * 60_000,
   };
+  try {
+    await sendVerificationCode(email, code);
+  } catch (err) {
+    console.error(`[MySleep] E-mail non envoyé à ${email} : ${err.message}`);
+    return res.status(502).json({ error: "L'e-mail n'a pas pu être envoyé. Réessaie dans un instant." });
+  }
   db.pending.push(pending);
   save();
-  await sendVerificationCode(email, code);
   res.json({ next: 'code', email, delivered: mailEnabled() });
 });
 

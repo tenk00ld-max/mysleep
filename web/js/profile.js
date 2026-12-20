@@ -231,7 +231,7 @@ function renderPlan() {
   const hasSub = premium && !plan.granted && plan.offer;
   $('#plan-upgrade').hidden = premium;
   $('#plan-portal').hidden = !hasSub;
-  $('#plan-resume').hidden = !(hasSub && plan.cancelAt && (!plan.commitmentEnd || plan.cancelAt !== plan.commitmentEnd));
+  $('#plan-resume').hidden = !(hasSub && plan.cancelAt);
   $('#plan-cancel').hidden = !(hasSub && !plan.cancelAt);
   const hint = $('#plan-cancel-hint');
   hint.hidden = !(hasSub && !plan.cancelAt);

@@ -9,7 +9,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { db, save, findUserById } from '../db.js';
+import { db, save, touch, findUserById } from '../db.js';
 import { randomToken, sha256, randomId, rateLimit, safeEqual } from '../security.js';
 import { requireAuth } from '../sessions.js';
 import { planOf } from '../plans.js';
@@ -181,13 +181,16 @@ agent.post('/api/agent/heartbeat', (req, res) => {
   if (!found) return res.status(401).json({ error: 'PC inconnu : il a été oublié depuis le site.', code: 'unpaired' });
   const { user, machine } = found;
   const state = ['online', 'sleeping', 'offline'].includes(req.body?.state) ? req.body.state : 'online';
+  const before = JSON.stringify([machine.reported, machine.version, machine.name, machine.info]);
   machine.reported = state;
   machine.reportedAt = Date.now();
   machine.lastSeen = Date.now();
   if (req.body?.version) machine.version = cleanText(req.body.version, 20);
   if (req.body?.name) machine.name = cleanText(req.body.name, 40) || machine.name;
   if (req.body?.info) machine.info = sanitizeInfo(req.body.info);
-  save();
+  // Un battement de cœur identique au précédent n'est pas écrit tout de suite (base gratuite ménagée).
+  if (JSON.stringify([machine.reported, machine.version, machine.name, machine.info]) !== before) save();
+  else touch();
   notifyUser(user.id);
   const plan = planOf(user);
   const index = user.machines.indexOf(machine);

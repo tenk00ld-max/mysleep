@@ -37,17 +37,40 @@ const fileStore = {
 async function postgresStore() {
   const { default: pg } = await import('pg');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(databaseUrl);
+  // L'adresse copiée depuis Neon finit par « ?sslmode=require&channel_binding=require » :
+  // on applique nous-mêmes un chiffrement vérifié (certificat contrôlé) et la liaison de canal.
+  const url = new URL(databaseUrl);
+  const channelBinding = url.searchParams.get('channel_binding') === 'require';
+  for (const k of ['sslmode', 'channel_binding', 'uselibpqcompat']) url.searchParams.delete(k);
   const pool = new pg.Pool({
-    connectionString: databaseUrl,
+    connectionString: url.toString(),
+    enableChannelBinding: channelBinding,
     max: 2,
     // Les bases hébergées (Neon, Render…) exigent une connexion chiffrée.
     ssl: local ? false : { rejectUnauthorized: true },
+    // Neon gratuit se met en pause après 5 min sans requête : on ne garde pas de connexion ouverte
+    // pour rien (elle serait coupée de toute façon) et on laisse le temps à la base de se réveiller.
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 20_000,
+    keepAlive: true,
   });
-  await pool.query(`CREATE TABLE IF NOT EXISTS mysleep_state (
-    id integer PRIMARY KEY,
-    data jsonb NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now()
-  )`);
+  // Une connexion inactive coupée par la base ne doit jamais arrêter le serveur.
+  pool.on('error', (err) => console.error(`Base Postgres : connexion perdue (${err.message}), elle sera rouverte.`));
+  // Au démarrage la base peut être en pause : quelques essais avant d'abandonner.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await pool.query(`CREATE TABLE IF NOT EXISTS mysleep_state (
+        id integer PRIMARY KEY,
+        data jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`);
+      break;
+    } catch (err) {
+      if (attempt >= 6) throw new Error(`Base Postgres injoignable : ${err.message}`);
+      console.error(`Base Postgres pas encore prête (${err.message}), nouvel essai dans ${attempt * 3} s…`);
+      await new Promise((r) => setTimeout(r, attempt * 3000));
+    }
+  }
   return {
     name: `base Postgres ${new URL(databaseUrl).hostname}`,
     async load() {
@@ -80,12 +103,19 @@ export const storageName = store.name;
 
 // --- Enregistrement : regroupé, une écriture à la fois, jamais perdu ---
 const DELAY = store === fileStore ? 50 : 400; // la base est distante : on regroupe davantage
+// Changements sans importance (« vu pour la dernière fois », session prolongée…) : regroupés
+// beaucoup plus longtemps. Avec Neon gratuit c'est indispensable : une écriture toutes les
+// 30 s (battement de cœur de l'agent) empêcherait la base de se mettre en pause et épuiserait
+// le quota mensuel gratuit. Ils sont quand même écrits à l'arrêt du serveur.
+const LIGHT_DELAY = store === fileStore ? 10_000 : 30 * 60_000;
 let timer = null;
+let lightTimer = null;
 let dirty = false;
 let writing = Promise.resolve();
 
 function writeNow() {
-  timer = null;
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (lightTimer) { clearTimeout(lightTimer); lightTimer = null; }
   if (!dirty) return writing;
   dirty = false;
   const json = JSON.stringify(db);
@@ -99,16 +129,22 @@ function writeNow() {
   return writing;
 }
 
+/** Changement important (compte, PC relié, abonnement…) : enregistré presque tout de suite. */
 export function save() {
   dirty = true;
   if (!timer) timer = setTimeout(writeNow, DELAY);
+}
+
+/** Changement mineur : enregistré avec le prochain changement important, ou au plus tard après LIGHT_DELAY. */
+export function touch() {
+  dirty = true;
+  if (!timer && !lightTimer) { lightTimer = setTimeout(writeNow, LIGHT_DELAY); lightTimer.unref(); }
 }
 
 if (migrated) save();
 
 /** Écrit tout de suite ce qui est en attente (à l'arrêt du serveur). */
 export async function flush() {
-  if (timer) { clearTimeout(timer); timer = null; }
   await writeNow();
   await writing;
 }

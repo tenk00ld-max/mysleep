@@ -38,6 +38,12 @@ export const config = {
     pass: process.env.SMTP_PASS || '',
     from: process.env.SMTP_FROM || process.env.SMTP_USER || '',
   },
+  // Envoi par API HTTPS (Brevo, gratuit : 300 e-mails/jour). Obligatoire sur Render gratuit,
+  // qui bloque les ports SMTP (25, 465, 587).
+  brevo: {
+    apiKey: process.env.BREVO_API_KEY || '',
+    from: process.env.MAIL_FROM || process.env.SMTP_FROM || '',
+  },
   session: {
     pendingMinutes: 20,        // étapes d'inscription / code A2F
     idleHours: 4,              // déconnexion après 4 h sans activité
@@ -46,4 +52,5 @@ export const config = {
 };
 
 export const googleEnabled = () => Boolean(config.google.clientId && config.google.clientSecret);
-export const mailEnabled = () => Boolean(config.smtp.host);
+export const mailEnabled = () => Boolean((config.brevo.apiKey && config.brevo.from) || config.smtp.host);
+export const mailMethod = () => (config.brevo.apiKey && config.brevo.from ? 'Brevo (API HTTPS)' : config.smtp.host ? `SMTP ${config.smtp.host}` : null);

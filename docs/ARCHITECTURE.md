@@ -84,7 +84,7 @@ Voir la section 3 : il dépend entièrement de ton matériel. Côté logiciel :
 ### Pourquoi pas autre chose ?
 - *Streaming via WebSocket + WebCodecs* : possible, mais TCP ajoute de la latence quand le réseau perd des paquets. On le garde comme **plan C** si WebRTC est totalement bloqué au lycée.
 - *Exposer l'agent directement sur Internet* : refusé, contraire à la règle « ne pas ouvrir de ports ».
-- *Hébergement gratuit (Render, Vercel…)* : pratique pour le site, mais ils n'acceptent pas un serveur TURN. Un petit VPS (~4 à 6 €/mois) est la solution fiable.
+- *Hébergement gratuit (Render + Neon + Brevo, voir HEBERGEMENT-GRATUIT.md)* : fonctionne pour le site, les comptes, les e-mails et la mise en relation du bureau à distance. Il n'accepte pas de serveur TURN : pour les réseaux très fermés, un petit VPS (~4 à 6 €/mois) reste la solution fiable.
 
 ---
 

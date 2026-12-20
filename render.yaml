@@ -1,10 +1,46 @@
-# Déploiement automatique sur Render (https://render.com)
+# Déploiement automatique sur Render (https://render.com), offre gratuite.
+# Guide pas à pas : docs/HEBERGEMENT-GRATUIT.md
+# Les valeurs marquées « sync: false » sont demandées par Render à la création
+# (laisse vide ce que tu n'utilises pas) puis modifiables dans l'onglet « Environment ».
 services:
   - type: web
     name: mysleep
     runtime: node
     plan: free
+    region: frankfurt
     rootDir: server
-    buildCommand: npm install
-    startCommand: npm start
+    buildCommand: npm install --omit=dev
+    # node directement (pas npm) : le signal d’arrêt de Render arrive au serveur, qui enregistre tout avant de quitter.
+    startCommand: node src/server.js
     healthCheckPath: /api/config
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Base Postgres gratuite (Neon) : OBLIGATOIRE sur Render gratuit, sinon tout est
+      # effacé à chaque redémarrage. Format : postgresql://…?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # E-mails (Render gratuit bloque le SMTP) : clé API Brevo + adresse validée chez Brevo.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Stripe en mode test (clés sk_test_…, voir le guide).
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_COMMIT
+        sync: false
+      - key: STRIPE_PRICE_YEARLY
+        sync: false
+      - key: PREMIUM_EMAILS
+        sync: false
+      # Connexion avec Google (facultatif).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

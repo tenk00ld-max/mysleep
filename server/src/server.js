@@ -1,7 +1,7 @@
 // Point d'entrée du serveur MySleep.
 import express from 'express';
 import path from 'node:path';
-import { config, googleEnabled, mailEnabled } from './config.js';
+import { config, googleEnabled, mailMethod } from './config.js';
 import { loadSession } from './sessions.js';
 import { storageName } from './db.js';
 import { billingEnabled } from './plans.js';
@@ -104,7 +104,7 @@ const server = app.listen(config.port, () => {
   const stripeMode = (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_') ? 'RÉEL' : 'test';
   console.log(`  Paiement Premium : ${billingEnabled() ? `activé (Stripe, mode ${stripeMode})` : 'désactivé (clés Stripe manquantes)'}`);
   console.log(`  Données          : ${storageName}`);
-  console.log(`  Envoi d'e-mails  : ${mailEnabled() ? 'activé' : 'désactivé (les codes s’affichent ici)'}\n`);
+  console.log(`  Envoi d'e-mails  : ${mailMethod() ? `activé (${mailMethod()})` : 'désactivé (les codes s’affichent ici)'}\n`);
 });
 
 // Canal temps réel : agent ↔ serveur ↔ navigateur (WebSocket)
