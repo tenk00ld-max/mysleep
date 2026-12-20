@@ -6,6 +6,14 @@ export const ACCENTS = {
   reve:   { main: '#9aa6ff', shade: '#6470c9', label: 'Rêve' },
   aurore: { main: '#ff9ec7', shade: '#c96a94', label: 'Aurore' },
   menthe: { main: '#8fe3b0', shade: '#57a87a', label: 'Menthe' },
+  or:     { main: '#ffd25e', shade: '#c08a1c', label: 'Or', premium: true },
+};
+
+// Dessins Premium : toujours en or, quelle que soit la couleur du profil.
+export const PREMIUM_ART = { couronne: 'or', 'mouton-dore': 'or' };
+export const ART_LABELS = {
+  lune: 'Lune', mouton: 'Mouton', chat: 'Chat', fantome: 'Fantôme', etoile: 'Étoile', oreiller: 'Oreiller',
+  couronne: 'Couronne', 'mouton-dore': "Mouton d'or",
 };
 
 export const ART = {
@@ -57,6 +65,40 @@ export const ART = {
     '.####+......',
     '..#####.....',
     '....####....',
+  ],
+  icouronne: [
+    '#..#..#',
+    '##.#.##',
+    '#######',
+    '#######',
+  ],
+  couronne: [
+    '............',
+    '.#...##...#.',
+    '.##..##..##.',
+    '.###.##.###.',
+    '.##########.',
+    '.###w##w###.',
+    '.##########.',
+    '.##########.',
+    '.++++++++++.',
+    '.#k#k##k#k#.',
+    '.++++++++++.',
+    '............',
+  ],
+  'mouton-dore': [
+    '....#.#.#...',
+    '....#####...',
+    '...######...',
+    '..########..',
+    '.#########kk',
+    '##########kw',
+    '.#########kk',
+    '..#######...',
+    '..k.k..k.k..',
+    '..k.k..k.k..',
+    '..+......+..',
+    '............',
   ],
   mouton: [
     '............',
@@ -166,7 +208,7 @@ const COLORS = (accent) => ({
 /** Renvoie le code SVG d'un dessin. */
 export function pixelSvg(name, { accent = 'lune', size = 48, title = '' } = {}) {
   const rows = ART[name] || ART.lune;
-  const palette = COLORS(ACCENTS[accent] || ACCENTS.lune);
+  const palette = COLORS(ACCENTS[PREMIUM_ART[name] || accent] || ACCENTS.lune);
   const w = Math.max(...rows.map((r) => r.length));
   const h = rows.length;
   let rects = '';
@@ -209,4 +251,18 @@ export function hydrateArt(root = document) {
   root.querySelectorAll('.zzz > span, [data-icon]').forEach((el) => {
     el.innerHTML = pixelIcon(el.dataset.icon || 'z');
   });
+}
+
+/** Avatar d'un profil : la photo importée si elle est choisie, sinon le dessin en pixels. */
+export function avatarHtml(profile, size = 48) {
+  if (profile?.useImage && /^data:image\/(png|jpeg|webp);base64,/.test(profile.image || '')) {
+    const img = document.createElement('img');
+    img.className = 'avatar-img';
+    img.src = profile.image;
+    img.alt = '';
+    img.width = size;
+    img.height = size;
+    return img.outerHTML;
+  }
+  return pixelSvg(profile?.avatar || 'lune', { accent: profile?.accent || 'lune', size });
 }

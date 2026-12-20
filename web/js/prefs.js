@@ -1,6 +1,6 @@
 // Préférences d'affichage, gardées dans le navigateur (localStorage).
 const KEY = 'ms-prefs';
-const DEFAULTS = { theme: 'auto', light: true, glass: true, motion: 'auto', accent: null };
+const DEFAULTS = { theme: 'auto', light: true, glass: true, motion: 'auto', accent: null, pocket: true };
 
 export function getPrefs() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }

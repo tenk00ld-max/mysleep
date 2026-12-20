@@ -1,5 +1,5 @@
-// Easter egg : ↑ ↑ ↓ ↓ ← → ← → B A transforme l'écran de la console en mini-jeu.
-// Le mouton court dans la nuit et saute par-dessus les barrières et les réveils.
+// Le mini-jeu du mouton : il court dans la nuit et saute par-dessus les barrières et les réveils.
+// Ce fichier ne contient que le jeu ; c'est gameboy.js qui l'allume (code Konami, croix, boutons).
 import { ART } from './pixel.js';
 
 const W = 160;
@@ -53,22 +53,12 @@ const sheepRows = ART.mouton.slice(0, 10);
 const legsA = [...sheepRows.slice(0, 8), '..k....k....', '..k....k....'];
 const legsB = [...sheepRows.slice(0, 8), '...k....k...', '..k......k..'];
 
-const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
-
-export function initSheepGame() {
-  const lcd = document.querySelector('[data-lcd]');
-  const consoleEl = document.querySelector('.console');
-  if (!lcd || !consoleEl) return;
-
-  let progress = 0;
-  addEventListener('keydown', (e) => {
-    if (active) return;
-    const k = e.key.toLowerCase();
-    progress = k === KONAMI[progress] ? progress + 1 : (k === KONAMI[0] ? 1 : 0);
-    if (progress === KONAMI.length) { progress = 0; start(); }
-  });
-  document.querySelector('.secret-hint')?.addEventListener('click', () => start());
-
+/**
+ * Crée le jeu dans l'écran d'une console (.console avec un [data-lcd]).
+ * Renvoie { start, stop, press, isActive }.
+ */
+export function createSheepGame(consoleEl, { onStop } = {}) {
+  const lcd = consoleEl.querySelector('[data-lcd]');
   let active = false;
   let canvas, g, raf = 0;
   let sprites;
@@ -78,7 +68,6 @@ export function initSheepGame() {
     if (active) return;
     active = true;
     consoleEl.classList.add('is-playing');
-    consoleEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     lcd.querySelector('.lcd-scene').hidden = true;
     canvas = document.createElement('canvas');
     canvas.width = W;
@@ -87,7 +76,7 @@ export function initSheepGame() {
     lcd.append(canvas);
     g = canvas.getContext('2d');
     g.imageSmoothingEnabled = false;
-    sprites = {
+    sprites ??= {
       a: sprite(legsA, PALETTES.sheep),
       b: sprite(legsB, PALETTES.sheep),
       fence: sprite(FENCE, PALETTES.thing),
@@ -98,22 +87,20 @@ export function initSheepGame() {
     stars = Array.from({ length: 14 }, () => ({ x: Math.random() * W, y: 8 + Math.random() * 80, s: Math.random() < 0.3 ? 2 : 1 }));
     reset('ready');
     canvas.addEventListener('pointerdown', jump);
-    consoleEl.querySelectorAll('[data-btn]').forEach((b) => b.addEventListener('click', jump));
-    consoleEl.querySelector('.console-start a')?.addEventListener('click', onStart);
     addEventListener('keydown', onKey);
     lastT = performance.now();
     raf = requestAnimationFrame(loop);
   }
 
   function stop() {
+    if (!active) return;
     active = false;
     cancelAnimationFrame(raf);
     canvas.remove();
     lcd.querySelector('.lcd-scene').hidden = false;
     consoleEl.classList.remove('is-playing');
-    consoleEl.querySelectorAll('[data-btn]').forEach((b) => b.removeEventListener('click', jump));
-    consoleEl.querySelector('.console-start a')?.removeEventListener('click', onStart);
     removeEventListener('keydown', onKey);
+    onStop?.();
   }
 
   function reset(s) {
@@ -126,15 +113,25 @@ export function initSheepGame() {
     spawnIn = 70;
   }
 
-  function onStart(e) { e.preventDefault(); jump(); }
   function onKey(e) {
     if (e.key === 'Escape') { stop(); return; }
     if ([' ', 'ArrowUp', 'w', 'W', 'z', 'Z', 'Enter'].includes(e.key)) { e.preventDefault(); jump(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); dive(); }
+  }
+
+  /** Boutons de la console : haut, A, B et Start sautent, bas fait redescendre vite, Select quitte. */
+  function press(btn) {
+    if (btn === 'select') stop();
+    else if (btn === 'down') dive();
+    else if (btn !== 'left' && btn !== 'right') jump();
   }
 
   function jump() {
     if (state === 'ready' || state === 'over') { reset('play'); return; }
     if (sheep.onGround) { sheep.vy = -3.5; sheep.onGround = false; }
+  }
+  function dive() {
+    if (state === 'play' && !sheep.onGround) sheep.vy = Math.max(sheep.vy, 3);
   }
 
   function update(k) {
@@ -201,7 +198,7 @@ export function initSheepGame() {
     if (state === 'ready') {
       text('Compte les moutons', W / 2, 52, C[3], 10, 'center');
       text('A, Espace ou toucher : sauter', W / 2, 68, C[2], 7, 'center');
-      text('Échap : rendormir la console', W / 2, 80, C[2], 7, 'center');
+      text('Select ou Échap : rendormir', W / 2, 80, C[2], 7, 'center');
     }
     if (state === 'over') {
       text('Réveillé !', W / 2, 54, C[3], 12, 'center');
@@ -217,4 +214,6 @@ export function initSheepGame() {
     draw();
     raf = requestAnimationFrame(loop);
   }
+
+  return { start, stop, press, isActive: () => active };
 }

@@ -1,0 +1,47 @@
+# Compile l'agent Windows et le publie dans les « Releases » du dépôt.
+# Le site propose ensuite automatiquement le lien de téléchargement.
+name: Agent Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['agent/**', '.github/workflows/agent.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compiler MySleepAgent.exe
+        run: >
+          dotnet publish agent/MySleep.Agent/MySleep.Agent.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -o publish
+
+      - name: Empreinte SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish/MySleepAgent.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  MySleepAgent.exe" | Out-File -Encoding ascii publish/MySleepAgent.exe.sha256
+          Write-Output "SHA-256 : $hash"
+
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "agent-$(Get-Date -Format 'yyyy.MM.dd')-${{ github.run_number }}"
+          gh release create $tag publish/MySleepAgent.exe publish/MySleepAgent.exe.sha256 `
+            --title "MySleep Agent ($tag)" `
+            --notes "Agent Windows compilé automatiquement depuis le commit ${{ github.sha }}. Vérifie l'empreinte avec le fichier .sha256." `
+            --latest

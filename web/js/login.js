@@ -1,6 +1,6 @@
 // Page de connexion : mot de passe, puis code de double authentification.
 import { get, post } from './api.js';
-import { busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
+import { afterAuthUrl, busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
 
 initPublicShell();
 initPasswordToggles();
@@ -51,7 +51,7 @@ get('/api/auth/state').then((s) => {
 
 function route(next) {
   if (next === 'totp') show('totp');
-  else location.href = '/app/dashboard.html';
+  else location.href = afterAuthUrl();
 }
 
 $('#form-password').addEventListener('submit', async (e) => {

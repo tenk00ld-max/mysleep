@@ -1,7 +1,7 @@
 // Tableau de bord : PC reliés au compte (état fourni uniquement par l'agent).
-import { get } from './api.js';
-import { handleAuthError, initAppShell, initPublicShell, toast, formatDate } from './ui.js';
-import { setLoading, reveal } from './fx.js';
+import { get, post, del } from './api.js';
+import { busy, handleAuthError, initAppShell, initPublicShell, toast, formatDate } from './ui.js';
+import { setLoading, reveal, initHold } from './fx.js';
 import { pixelSvg } from './pixel.js';
 
 const $ = (s) => document.querySelector(s);
@@ -16,6 +16,9 @@ const STATES = {
   unavailable: { label: 'NON DISPONIBLE',    button: 'PC INACCESSIBLE',    enabled: false },
 };
 
+// Le bureau à distance (phases 4 et 5) n'existe pas encore : le bouton reste grisé avec une explication.
+const REMOTE_READY = false;
+
 function greeting() {
   const h = new Date().getHours();
   if (h < 6) return 'Encore debout';
@@ -24,26 +27,120 @@ function greeting() {
   return 'Bonsoir';
 }
 
+function stateHint(m) {
+  if (m.state === 'online') return `Vu à l'instant (${formatDate(m.lastSeen)})`;
+  if (m.state === 'sleeping') return `Parti en veille le ${formatDate(m.reportedAt)}`;
+  if (m.state === 'offline') return `Éteint le ${formatDate(m.reportedAt)}`;
+  if (m.lastSeen) return `Plus de nouvelles depuis le ${formatDate(m.lastSeen)} : PC éteint, sans Internet, ou agent fermé.`;
+  return "Relié, mais l'agent ne s'est pas encore manifesté.";
+}
+
 function renderMachine(m) {
   const st = STATES[m.state] || STATES.unavailable;
   const canWake = st.enabled === 'wake' && m.wake?.possible === true;
-  const enabled = st.enabled === true || canWake;
-  const button = st.enabled === 'wake' && !canWake ? 'PC INACCESSIBLE' : st.button;
+  let enabled = st.enabled === true || canWake;
+  let button = st.enabled === 'wake' && !canWake ? 'PC INACCESSIBLE' : st.button;
+  let tip = '';
+  if (st.enabled === true && !REMOTE_READY) {
+    enabled = false;
+    tip = 'Le bureau à distance arrive dans une prochaine version de MySleep.';
+  } else if (st.enabled === 'wake' && !canWake) {
+    tip = m.wake?.reason || 'Réveil à distance non vérifié sur ce PC.';
+  }
+  if (m.locked) { enabled = false; tip = 'En pause : ton offre permet moins de PC. Passe à Premium ou oublie un autre PC.'; }
+
   const li = document.createElement('li');
-  li.className = 'panel machine';
+  li.className = `panel machine machine--${m.state}`;
   li.innerHTML = `
-    <span>${pixelSvg('pc', { accent: m.state === 'online' ? 'menthe' : 'reve', size: 72 })}</span>
+    <span class="machine-art">${pixelSvg('pc', { accent: m.state === 'online' ? 'menthe' : 'reve', size: 72 })}</span>
     <div>
       <h2></h2>
-      <p class="machine-state"></p>
-      <p class="hint"></p>
+      <p class="machine-state"><i class="dot"></i><span></span></p>
+      <p class="hint machine-hint"></p>
+      <p class="hint machine-meta"></p>
     </div>
-    <button class="btn btn--big" type="button" ${enabled ? '' : 'disabled'}></button>`;
+    <div class="machine-actions">
+      <span class="machine-go"><button class="btn btn--big" type="button" ${enabled ? '' : 'disabled'}></button></span>
+      <button class="btn btn--ghost btn--small" type="button" data-hold-label="Maintiens pour oublier…">Oublier ce PC</button>
+    </div>`;
   li.querySelector('h2').textContent = m.name;
-  li.querySelector('.machine-state').textContent = st.label;
-  li.querySelector('.hint').textContent = m.lastSeen ? `Dernière activité : ${formatDate(m.lastSeen)}` : 'Jamais vu en ligne';
-  li.querySelector('button').textContent = button;
+  li.querySelector('.machine-state span').textContent = st.label + (m.locked ? ' · EN PAUSE' : '');
+  li.querySelector('.machine-hint').textContent = stateHint(m);
+  li.querySelector('.machine-meta').textContent = [m.os, m.version && `agent ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
+  li.querySelector('.machine-go button').textContent = button;
+  if (tip) li.querySelector('.machine-go').dataset.tip = tip;
+  initHold(li.querySelector('[data-hold-label]'), async () => {
+    try {
+      await del(`/api/account/machines/${m.id}`);
+      toast(`« ${m.name} » est oublié. L'agent sur ce PC devra être relié à nouveau.`, 'ok');
+      loadMachines();
+    } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); }
+  }, 1200);
   return li;
+}
+
+let lastCount = null;
+let info = { limit: 1 };
+async function loadMachines() {
+  const data = await get('/api/account/machines');
+  info = data;
+  const list = data.machines;
+  $('#no-machine').hidden = list.length > 0;
+  const ul = $('#machine-list');
+  ul.hidden = list.length === 0;
+  ul.replaceChildren(...list.map(renderMachine));
+  $('#machine-count').textContent = `${list.length} / ${data.limit} PC`;
+  if (lastCount !== null && list.length > lastCount) {
+    toast(`« ${list.at(-1).name} » est relié à ton compte !`, 'ok');
+    closePair();
+  }
+  lastCount = list.length;
+  return list;
+}
+
+/* ---------- Relier un PC ---------- */
+let pairTimer = 0;
+let pollTimer = 0;
+function closePair() {
+  $('#pair-panel').hidden = true;
+  clearInterval(pairTimer);
+  clearInterval(pollTimer);
+}
+
+async function openPair(button, user) {
+  const panel = $('#pair-panel');
+  panel.hidden = false;
+  $('#pair-upsell').hidden = true;
+  panel.querySelector('.pair-box').hidden = false;
+  try {
+    const { code, expiresAt } = await busy(button, 'Création du code…', () => post('/api/account/machines/pairing-code'));
+    $('#pair-code').textContent = code;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    clearInterval(pairTimer);
+    const tick = () => {
+      const left = Math.max(0, expiresAt - Date.now());
+      const mm = Math.floor(left / 60000);
+      const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+      $('#pair-expire').textContent = left ? `Expire dans ${mm}:${ss}` : 'Code expiré. Clique à nouveau sur « Relier un PC ».';
+      $('#pair-wait').hidden = !left;
+      if (!left) { clearInterval(pairTimer); clearInterval(pollTimer); $('#pair-code').textContent = '····-····'; }
+    };
+    tick();
+    pairTimer = setInterval(tick, 1000);
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => loadMachines().catch(() => {}), 3000);
+  } catch (err) {
+    if (handleAuthError(err)) return;
+    if (err.code === 'machine_limit') {
+      panel.querySelector('.pair-box').hidden = true;
+      $('#pair-upsell').hidden = false;
+      $('#pair-upsell-text').textContent = err.message;
+      $('#pair-upsell .btn').hidden = user.plan?.id === 'premium';
+    } else {
+      closePair();
+      toast(err.message, 'error');
+    }
+  }
 }
 
 async function main() {
@@ -68,16 +165,23 @@ async function main() {
   const flash = sessionStorage.getItem('ms-flash');
   if (flash) { sessionStorage.removeItem('ms-flash'); toast(flash); }
 
+  $('#pair-open').addEventListener('click', (e) => openPair(e.currentTarget, user));
+  document.querySelector('[data-pair-open]')?.addEventListener('click', (e) => openPair(e.currentTarget, user));
+  $('#pair-close').addEventListener('click', closePair);
+  $('#pair-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#pair-code').textContent); toast('Code copié.', 'ok'); }
+    catch { toast('Copie impossible : recopie le code à la main.', 'error'); }
+  });
+  $('#pair-site').textContent = location.origin;
+
   try {
-    const { machines: list } = await get('/api/account/machines');
-    $('#no-machine').hidden = list.length > 0;
-    const ul = $('#machine-list');
-    ul.hidden = list.length === 0;
-    ul.replaceChildren(...list.map(renderMachine));
+    await loadMachines();
     reveal(machines);
   } catch (err) {
     if (!handleAuthError(err)) toast(err.message, 'error');
   }
+  // L'état vient des battements de cœur de l'agent (toutes les 30 s) : on rafraîchit régulièrement.
+  setInterval(() => { if (!document.hidden) loadMachines().catch(() => {}); }, 15000);
 }
 
 main();

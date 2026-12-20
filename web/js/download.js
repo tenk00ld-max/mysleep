@@ -14,11 +14,26 @@ async function main() {
 
   const box = $('#files');
   try {
-    const { files } = await get('/api/account/downloads');
+    const { files, release } = await get('/api/account/downloads');
+    if (release) {
+      box.innerHTML = `
+        <div class="file-row">
+          <div>
+            <h3></h3>
+            <p class="hint">Dernière version, compilée automatiquement depuis le code source public du projet sur GitHub.</p>
+          </div>
+          <a class="btn btn--big" data-magnetic>Télécharger l'agent</a>
+        </div>
+        <p class="hint">Ensuite, reviens sur <a href="dashboard.html">Mes PC</a> et clique sur « Relier un PC » pour obtenir ton code.</p>`;
+      box.querySelector('h3').textContent = release.name;
+      box.querySelector('a.btn').href = release.url;
+      reveal(box);
+      return;
+    }
     if (files.length === 0) {
       box.innerHTML = `
         <p><span class="badge badge--wip">En fabrication</span></p>
-        <p>L'agent Windows est la prochaine étape du projet. Dès qu'un installateur sera déposé sur le serveur, il apparaîtra ici avec son empreinte de vérification.</p>
+        <p>La première version de l'agent est en cours de compilation. Le lien apparaîtra ici dès que le fichier sera réellement disponible.</p>
         <button class="btn" type="button" disabled>Télécharger l'agent</button>`;
       reveal(box);
       return;

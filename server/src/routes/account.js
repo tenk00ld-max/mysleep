@@ -10,6 +10,7 @@ import { requireAuth, removeSessions, destroyCurrent } from '../sessions.js';
 import { checkSecondFactor, generateRecoveryCodes, totpSetupPayload } from './auth.js';
 import { verifyCode } from '../totp.js';
 import { updateSessionData } from '../sessions.js';
+import { planOf, isPremium, PREMIUM_AVATARS, PREMIUM_ACCENTS } from '../plans.js';
 
 export const account = Router();
 
@@ -37,10 +38,20 @@ const publicUser = (u) => ({
   totpEnabled: u.totp.enabled,
   recoveryLeft: u.totp.recovery.length,
   profile: u.profile,
+  plan: planOf(u),
 });
 
 account.get('/api/account/me', (req, res) => {
-  res.json({ user: publicUser(req.user), options: { avatars: AVATARS, accents: ACCENTS, statuses: STATUSES } });
+  res.json({
+    user: publicUser(req.user),
+    options: {
+      avatars: [...AVATARS, ...PREMIUM_AVATARS],
+      accents: [...ACCENTS, ...PREMIUM_ACCENTS],
+      premiumAvatars: PREMIUM_AVATARS,
+      premiumAccents: PREMIUM_ACCENTS,
+      statuses: STATUSES,
+    },
+  });
 });
 
 account.patch('/api/account/profile', (req, res) => {
@@ -59,13 +70,19 @@ account.patch('/api/account/profile', (req, res) => {
     p.bio = bio;
   }
   if (b.avatar !== undefined) {
-    if (!AVATARS.includes(b.avatar)) return res.status(400).json({ error: 'Avatar inconnu.' });
+    if (PREMIUM_AVATARS.includes(b.avatar)) {
+      if (!isPremium(u)) return res.status(403).json({ error: 'Cet avatar est réservé à Premium.', code: 'premium' });
+    } else if (!AVATARS.includes(b.avatar)) return res.status(400).json({ error: 'Avatar inconnu.' });
     p.avatar = b.avatar;
+    if (b.useImage === undefined) p.useImage = false;
   }
   if (b.accent !== undefined) {
-    if (!ACCENTS.includes(b.accent)) return res.status(400).json({ error: 'Couleur inconnue.' });
+    if (PREMIUM_ACCENTS.includes(b.accent)) {
+      if (!isPremium(u)) return res.status(403).json({ error: 'Cette couleur est réservée à Premium.', code: 'premium' });
+    } else if (!ACCENTS.includes(b.accent)) return res.status(400).json({ error: 'Couleur inconnue.' });
     p.accent = b.accent;
   }
+  if (b.useImage !== undefined) p.useImage = Boolean(b.useImage) && Boolean(p.image);
   if (b.status !== undefined) {
     if (!STATUSES.includes(b.status)) return res.status(400).json({ error: 'Statut inconnu.' });
     p.status = b.status;
@@ -171,10 +188,34 @@ account.post('/api/account/sessions/revoke-all', (req, res) => {
   res.json({ ok: true, closedSessions: n });
 });
 
-// --- PC appairés : l'agent Windows arrive en phase 3/4, la liste est donc vide pour l'instant. ---
-account.get('/api/account/machines', (req, res) => {
-  const machines = (req.user.machines || []).map((m) => ({ ...m, token: undefined }));
-  res.json({ machines });
+// --- Photo de profil importée ---
+// Le navigateur la recadre en 128 × 128 avant l'envoi ; on vérifie quand même tout ici.
+const IMAGE_MAX_BYTES = 60 * 1024;
+const MAGIC = {
+  png: (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  jpeg: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  webp: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP',
+};
+
+account.put('/api/account/avatar-image', (req, res) => {
+  const u = req.user;
+  if (!rateLimit(`img:${u.id}`, 20, 60 * 60_000)) return res.status(429).json({ error: 'Trop d’envois. Réessaie plus tard.' });
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
+  if (!m) return res.status(400).json({ error: 'Image non reconnue : PNG, JPEG ou WebP uniquement.' });
+  const bytes = Buffer.from(m[2], 'base64');
+  if (bytes.length > IMAGE_MAX_BYTES) return res.status(400).json({ error: 'Image trop lourde (60 Ko au maximum après recadrage).' });
+  if (!MAGIC[m[1]](bytes)) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas à une image.' });
+  u.profile = { ...u.profile, image: `data:image/${m[1]};base64,${bytes.toString('base64')}`, useImage: true };
+  save();
+  res.json({ user: publicUser(u) });
+});
+
+account.delete('/api/account/avatar-image', (req, res) => {
+  const u = req.user;
+  const { image, ...rest } = u.profile;
+  u.profile = { ...rest, useImage: false };
+  save();
+  res.json({ user: publicUser(u) });
 });
 
 // --- Téléchargements : seuls les fichiers réellement présents dans server/downloads sont proposés. ---
@@ -187,14 +228,30 @@ function fileInfo(name) {
   return { name, size: stat.size, updatedAt: stat.mtimeMs, sha256: sumCache.get(key) };
 }
 
-account.get('/api/account/downloads', (_req, res) => {
+// L'agent est compilé par GitHub Actions et publié dans les « Releases » du dépôt.
+// On vérifie qu'il existe vraiment avant de proposer le lien (résultat gardé 10 minutes).
+const AGENT_URL = process.env.AGENT_DOWNLOAD_URL || 'https://github.com/tenk00ld-max/mysleep/releases/latest/download/MySleepAgent.exe';
+let releaseCache = { at: 0, ok: false };
+async function releaseAvailable() {
+  if (Date.now() - releaseCache.at < 10 * 60_000) return releaseCache.ok;
+  let ok = false;
+  try {
+    const r = await fetch(AGENT_URL, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+    ok = r.status === 200 || (r.status >= 300 && r.status < 400);
+  } catch { ok = false; }
+  releaseCache = { at: Date.now(), ok };
+  return ok;
+}
+
+account.get('/api/account/downloads', async (_req, res) => {
+  const release = (await releaseAvailable()) ? { url: AGENT_URL, name: path.basename(new URL(AGENT_URL).pathname) } : null;
   let files = [];
   try {
     files = fs.readdirSync(config.downloadsDir)
       .filter((f) => /\.(exe|msi|zip)$/i.test(f))
       .map(fileInfo);
   } catch { /* dossier absent */ }
-  res.json({ files });
+  res.json({ files, release });
 });
 
 account.get('/api/account/downloads/:name', (req, res) => {

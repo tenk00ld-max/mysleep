@@ -1,10 +1,18 @@
 // Éléments d'interface partagés par toutes les pages.
-import { hydrateArt, pixelSvg } from './pixel.js';
+import { initGameboy } from './gameboy.js';
+import { hydrateArt, avatarHtml } from './pixel.js';
 import { get, post } from './api.js';
 import { applyPrefs, setPrefs, toggleTheme, effectiveTheme } from './prefs.js';
 import {
   initSpotlight, initMagnetic, initSlider, initMenu, initSearch, initTips, initSwitch,
 } from './fx.js';
+
+/** Où aller après la connexion : le tableau de bord, ou la page Premium si on venait de là. */
+export function afterAuthUrl() {
+  const next = sessionStorage.getItem('ms-after-signup');
+  sessionStorage.removeItem('ms-after-signup');
+  return next && /^\/[a-z]/.test(next) ? next : '/app/dashboard.html';
+}
 
 /** Affiche un message court en bas de l'écran. */
 export function toast(message, kind = 'info') {
@@ -144,9 +152,10 @@ export function initPublicShell() {
   });
   hydrateArt();
   initSpotlight();
-  initTips();
   initMagnetic();
   initThemeSwitches();
+  initGameboy();
+  initTips();
   const nav = document.querySelector('.site-nav');
   if (nav) initSlider(nav, ':scope > a:not(.btn)', (a) => a.getAttribute('aria-current') === 'page');
   addEventListener('offline', () => toast('Connexion Internet perdue. MySleep réessaiera dès son retour.', 'error'));
@@ -188,8 +197,21 @@ export async function initAppShell() {
   const { user } = await get('/api/account/me');
   setPrefs({ accent: user.profile.accent });
   if (chip) {
-    chip.querySelector('.chip-avatar').innerHTML = pixelSvg(user.profile.avatar, { accent: user.profile.accent, size: 26 });
+    chip.querySelector('.chip-avatar').innerHTML = avatarHtml(user.profile, 26);
     chip.querySelector('.chip-name').textContent = user.profile.displayName;
   }
+  markPremium(user);
   return user;
+}
+
+/** Le bouton doré de l'en-tête devient « Premium » sombre pour les abonnés. */
+export function markPremium(user) {
+  const premium = user.plan?.id === 'premium';
+  document.querySelectorAll('[data-premium-link]').forEach((a) => {
+    a.classList.toggle('is-member', premium);
+    if (premium) {
+      a.href = '/app/profile.html#abonnement';
+      a.setAttribute('aria-label', 'Mon abonnement Premium');
+    }
+  });
 }

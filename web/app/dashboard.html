@@ -30,6 +30,7 @@
           <input type="search" placeholder="Aller à…" aria-label="Rechercher une page ou un réglage" role="combobox" aria-controls="search-results" aria-expanded="true" autocomplete="off">
           <ul class="search-results" id="search-results" role="listbox" hidden></ul>
         </div>
+        <a class="btn btn--gold btn--small" href="../premium.html" data-premium-link aria-label="MySleep Premium" data-magnetic><span class="btn-icon" data-icon="icouronne"></span><span data-premium-label>Premium</span></a>
         <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
           <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
           <span class="switch-thumb"></span>
@@ -55,9 +56,34 @@
       <div class="page-head">
         <div>
           <h1 id="greeting">Bonsoir</h1>
-          <p>Voici les PC reliés à ton compte.</p>
+          <p>Voici les PC reliés à ton compte. <span class="hint" id="machine-count"></span></p>
         </div>
+        <button type="button" class="btn" id="pair-open" data-magnetic><span class="btn-icon" data-icon="z"></span>Relier un PC</button>
       </div>
+
+      <section class="panel pair" id="pair-panel" aria-labelledby="t-pair" hidden>
+        <div>
+          <h2 id="t-pair">Relier un PC</h2>
+          <ol class="pair-steps">
+            <li><a href="download.html">Télécharge l'agent</a> et lance-le sur ton PC Windows.</li>
+            <li>Une lune apparaît près de l'horloge, en bas à droite. Clique dessus puis sur « Relier ce PC ».</li>
+            <li>Tape l'adresse du site <code id="pair-site"></code> et le code ci-contre. Le code marche une seule fois, pendant 10 minutes.</li>
+          </ol>
+        </div>
+        <div class="pair-box">
+          <output class="pair-code" id="pair-code" aria-live="polite">····-····</output>
+          <p class="hint" id="pair-expire"></p>
+          <p class="pair-wait" id="pair-wait"><span class="zzz"><span></span><span></span><span></span></span> En attente de ton PC…</p>
+          <div class="pair-actions">
+            <button type="button" class="btn btn--ghost btn--small" id="pair-copy">Copier</button>
+            <button type="button" class="btn btn--ghost btn--small" id="pair-close">Fermer</button>
+          </div>
+        </div>
+        <div class="pair-upsell" id="pair-upsell" hidden>
+          <p id="pair-upsell-text"></p>
+          <a class="btn btn--gold" href="../premium.html#offres" data-magnetic><span class="btn-icon" data-icon="icouronne"></span>Passer à Premium</a>
+        </div>
+      </section>
 
       <div class="panel banner" id="totp-banner" hidden>
         <span data-art="cloche" data-accent="lune" data-size="40"></span>
@@ -74,7 +100,10 @@
           <div>
             <h2>Aucun PC dans ton lit pour l'instant</h2>
             <p>Installe l'agent MySleep sur ton PC Windows et relie-le à ton compte. Il apparaîtra ici avec son état réel : en ligne, en veille ou hors ligne.</p>
-            <a class="btn" href="download.html" data-magnetic>Installer l'agent</a>
+            <div class="hero-actions">
+              <a class="btn" href="download.html" data-magnetic>Installer l'agent</a>
+              <button type="button" class="btn btn--ghost" data-pair-open>J'ai l'agent : relier mon PC</button>
+            </div>
           </div>
         </div>
         <ul id="machine-list" class="stack" hidden></ul>

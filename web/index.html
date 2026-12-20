@@ -26,6 +26,7 @@
           <a href="#securite">Sécurité</a>
           <a href="login.html">Se réveiller</a>
         </nav>
+        <a class="btn btn--gold btn--small" href="premium.html" data-premium-link aria-label="MySleep Premium" data-magnetic><span class="btn-icon" data-icon="icouronne"></span><span data-premium-label>Premium</span></a>
         <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
           <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
           <span class="switch-thumb"></span>
@@ -47,7 +48,7 @@
           </div>
         </div>
 
-        <div class="console" aria-hidden="true">
+        <div class="console" data-home-console>
           <div class="console-bezel">
             <div class="console-led"><i></i> SOMMEIL</div>
             <div class="lcd" data-lcd>
@@ -57,18 +58,25 @@
                 <span class="lcd-moon" data-art="lune" data-accent="reve" data-size="56"></span>
                 <span class="lcd-zzz zzz"><span></span><span></span><span></span></span>
                 <span class="lcd-pc" data-art="pc" data-accent="reve" data-size="96"></span>
+                <div class="lcd-code" data-lcd-code></div>
                 <div class="lcd-ground"></div>
               </div>
             </div>
           </div>
           <p class="console-brand"><b>MySleep</b> Portable</p>
           <div class="console-controls">
-            <div class="dpad"></div>
-            <div class="ab"><button type="button" tabindex="-1" data-btn="b"><span data-icon="z"></span></button><button type="button" tabindex="-1" data-btn="a"><span data-icon="z"></span></button></div>
+            <div class="dpad" role="group" aria-label="Croix directionnelle">
+              <button type="button" class="dpad-up" data-pad="up" aria-label="Haut" tabindex="-1"></button>
+              <button type="button" class="dpad-left" data-pad="left" aria-label="Gauche" tabindex="-1"></button>
+              <span class="dpad-mid"></span>
+              <button type="button" class="dpad-right" data-pad="right" aria-label="Droite" tabindex="-1"></button>
+              <button type="button" class="dpad-down" data-pad="down" aria-label="Bas" tabindex="-1"></button>
+            </div>
+            <div class="ab"><button type="button" tabindex="-1" data-btn="b" aria-label="B"><span data-icon="z"></span></button><button type="button" tabindex="-1" data-btn="a" aria-label="A"><span data-icon="z"></span></button></div>
           </div>
           <div class="console-start">
-            <span>Select</span>
-            <a href="signup.html" tabindex="-1">Start</a>
+            <button type="button" data-btn="select" tabindex="-1">Select</button>
+            <a href="signup.html" tabindex="-1" data-btn="start">Start</a>
           </div>
         </div>
       </div>
@@ -106,7 +114,7 @@
         <ul class="truth">
           <li><span class="badge badge--ok">Prêt</span><p><strong>Comptes et sécurité</strong>Inscription par e-mail ou Google, pseudo, mot de passe, double authentification (activable quand tu veux).</p></li>
           <li><span class="badge badge--ok">Prêt</span><p><strong>Profil personnalisable</strong>Avatar pixel, couleur, statut de sommeil, thème jour ou nuit, sessions actives.</p></li>
-          <li><span class="badge badge--wip">En cours</span><p><strong>Agent Windows</strong>Le programme à installer sur ton PC. Prochaine étape du projet.</p></li>
+          <li><span class="badge badge--ok">Première version</span><p><strong>Agent Windows</strong>Il se relie à ton compte avec un code et indique si ton PC est allumé, en veille ou éteint. Il n'exécute encore aucune commande.</p></li>
           <li><span class="badge">Prévu</span><p><strong>Bureau à distance</strong>Image en direct, souris, clavier et son dans Chrome.</p></li>
           <li><span class="badge">Prévu</span><p><strong>Réveil à distance</strong>Possible seulement si ta carte réseau le permet. MySleep testera ton matériel avant de l'annoncer.</p></li>
           <li><span class="badge">Prévu</span><p><strong>Profils de qualité</strong>De 720p économique jusqu'à la résolution maximale, avec les FPS réellement mesurés.</p></li>

@@ -1,6 +1,6 @@
 // Inscription en 4 étapes (4 moutons) : e-mail → code → pseudo + mot de passe → double authentification.
 import { get, post } from './api.js';
-import { busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
+import { afterAuthUrl, busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
 
 initPublicShell();
 initPasswordToggles();
@@ -157,7 +157,7 @@ $('#skip-totp').addEventListener('click', async (e) => {
   try {
     await busy(e.currentTarget, 'Un instant…', () => post('/api/auth/totp/skip'));
     sessionStorage.setItem('ms-flash', 'Compte créé ! Pense à activer la double authentification dans ton profil.');
-    location.href = '/app/dashboard.html';
+    location.href = afterAuthUrl();
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -178,6 +178,6 @@ $('#download-codes').addEventListener('click', () => {
 });
 $('#codes-saved').addEventListener('change', (e) => {
   const go = $('#go-app');
-  if (e.target.checked) { go.href = '/app/dashboard.html'; go.removeAttribute('aria-disabled'); }
+  if (e.target.checked) { go.href = sessionStorage.getItem('ms-after-signup') || '/app/dashboard.html'; go.removeAttribute('aria-disabled'); }
   else { go.removeAttribute('href'); go.setAttribute('aria-disabled', 'true'); }
 });

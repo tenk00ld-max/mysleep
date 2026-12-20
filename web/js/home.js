@@ -1,6 +1,4 @@
-// Page de présentation (et page 404) : effets + easter egg de la console.
+// Page de présentation (et page 404) : effets + console du code Konami (via initPublicShell).
 import { initPublicShell } from './ui.js';
-import { initSheepGame } from './sheep-game.js';
 
 initPublicShell();
-initSheepGame();

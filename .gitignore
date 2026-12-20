@@ -2,3 +2,5 @@ node_modules/
 *.zip
 .env
 server/data/
+agent/**/bin/
+agent/**/obj/

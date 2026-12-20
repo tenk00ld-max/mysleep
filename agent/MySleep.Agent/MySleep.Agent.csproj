@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Agent MySleep : petit programme Windows qui vit près de l'horloge (zone de notification). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Permet de compiler depuis Linux (GitHub Actions ou conteneur) pour vérifier le code. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>MySleepAgent</AssemblyName>
+    <RootNamespace>MySleep.Agent</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>MySleep Agent</Product>
+    <Company>MySleep</Company>
+    <Description>Agent MySleep : relie ce PC à ton compte MySleep.</Description>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- DPAPI : chiffre le jeton du PC avec la session Windows de l'utilisateur. -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

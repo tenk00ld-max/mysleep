@@ -30,6 +30,7 @@
           <input type="search" placeholder="Aller à…" aria-label="Rechercher une page ou un réglage" role="combobox" aria-controls="search-results" aria-expanded="true" autocomplete="off">
           <ul class="search-results" id="search-results" role="listbox" hidden></ul>
         </div>
+        <a class="btn btn--gold btn--small" href="../premium.html" data-premium-link aria-label="MySleep Premium" data-magnetic><span class="btn-icon" data-icon="icouronne"></span><span data-premium-label>Premium</span></a>
         <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
           <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
           <span class="switch-thumb"></span>
@@ -63,6 +64,7 @@
         <aside class="panel panel--raised profile-card" aria-label="Aperçu du profil">
           <div class="big-avatar" id="preview-avatar"></div>
           <h2 id="preview-name">…</h2>
+          <p id="preview-premium" hidden><span class="premium-badge"><span class="btn-icon" data-icon="icouronne"></span>Premium</span></p>
           <p class="handle" id="preview-handle"></p>
           <p><span class="status-pill" id="preview-status"></span></p>
           <p class="bio" id="preview-bio"></p>
@@ -75,6 +77,7 @@
             <a href="#securite">Sécurité</a>
             <a href="#sessions">Sessions</a>
             <a href="#preferences">Préférences</a>
+            <a href="#abonnement">Abonnement</a>
           </nav>
 
           <!-- Profil -->
@@ -82,6 +85,18 @@
             <h2 id="t-perso">Personnalisation</h2>
             <form id="form-profile" novalidate>
               <p class="form-error" hidden></p>
+              <div class="photo-field">
+                <div class="photo-thumb" id="photo-thumb" aria-hidden="true"></div>
+                <div>
+                  <strong>Photo de profil</strong>
+                  <p class="hint">PNG, JPEG ou WebP. Elle est recadrée en carré et réduite à 128 × 128 dans ton navigateur avant l'envoi.</p>
+                  <div class="photo-actions">
+                    <label class="btn btn--ghost btn--small photo-pick">Importer une image<input type="file" id="photo-input" accept="image/png,image/jpeg,image/webp" class="visually-hidden"></label>
+                    <label class="check-line"><input type="checkbox" id="photo-pixel"> Effet pixel</label>
+                    <button type="button" class="btn btn--ghost btn--small" id="photo-remove" hidden>Supprimer la photo</button>
+                  </div>
+                </div>
+              </div>
               <fieldset class="choice-grid" id="avatar-choices"><legend>Avatar</legend></fieldset>
               <fieldset class="choice-grid" id="accent-choices"><legend>Couleur</legend></fieldset>
               <div class="field">
@@ -199,6 +214,25 @@
           </section>
 
           <!-- Préférences -->
+          <section class="tab-panel panel" id="tab-abonnement" aria-labelledby="t-abo" hidden>
+            <h2 id="t-abo">Abonnement</h2>
+            <div class="plan-head">
+              <span id="plan-art"></span>
+              <div>
+                <p class="plan-name" id="plan-name">…</p>
+                <p class="hint" id="plan-detail"></p>
+              </div>
+            </div>
+            <ul class="plan-limits" id="plan-limits"></ul>
+            <div class="plan-actions">
+              <a class="btn btn--gold" href="../premium.html#offres" id="plan-upgrade" data-magnetic hidden><span class="btn-icon" data-icon="icouronne"></span>Passer à Premium</a>
+              <button type="button" class="btn btn--ghost" id="plan-portal" hidden>Factures et moyen de paiement</button>
+              <button type="button" class="btn btn--ghost" id="plan-resume" hidden>Reprendre l'abonnement</button>
+              <button type="button" class="btn btn--danger" id="plan-cancel" data-hold-label="Maintiens pour résilier…" hidden>Maintenir pour résilier</button>
+            </div>
+            <p class="hint" id="plan-cancel-hint" hidden></p>
+          </section>
+
           <section class="tab-panel panel" id="tab-preferences" aria-labelledby="t-prefs" hidden>
             <h2 id="t-prefs">Préférences</h2>
             <p class="hint">Enregistrées dans ce navigateur uniquement.</p>
@@ -217,6 +251,10 @@
             <div class="pref-row">
               <div><strong>Verre liquide</strong><p>Le flou derrière les panneaux. Coupe-le si ton Chromebook rame.</p></div>
               <button type="button" class="switch" data-pref-switch="glass" aria-label="Verre liquide"><span class="switch-thumb"></span></button>
+            </div>
+            <div class="pref-row">
+              <div><strong>Console de poche</strong><p>La petite console qui dépasse en bas de l'écran. Le code secret marche même si tu la caches.</p></div>
+              <button type="button" class="switch" data-pref-switch="pocket" aria-label="Console de poche"><span class="switch-thumb"></span></button>
             </div>
             <div class="pref-row">
               <div><strong>Animations</strong><p>« Auto » suit le réglage de ton appareil.</p></div>

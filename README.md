@@ -65,7 +65,10 @@ Ouvre Chrome sur **http://localhost:3000**. Pour arrêter le serveur : `Ctrl + C
 - **Préférences** (Profil → Préférences) : thème, lumière qui suit la souris, verre liquide (à couper si le Chromebook rame), animations.
 - **Double authentification** : facultative à l'inscription, activable ou désactivable ensuite dans Profil → Sécurité.
 - **Actions sensibles** (fermer les sessions, désactiver l'A2F) : il faut **maintenir** le bouton enfoncé.
-- **Easter egg** : sur la page d'accueil, tape ↑ ↑ ↓ ↓ ← → ← → B A.
+- **Easter egg** : sur n'importe quelle page, tape ↑ ↑ ↓ ↓ ← → ← → B A (ou clique sur la croix et les boutons de la console). Ailleurs que sur l'accueil, une console de poche monte du bas de l'écran ; on peut la cacher dans Préférences.
+- **Photo de profil** : Profil → Importer une image (recadrée en 128 × 128 dans le navigateur, option effet pixel).
+- **Premium** : page `premium.html`, configuration dans [`docs/PREMIUM.md`](docs/PREMIUM.md).
+- **Agent Windows** : voir [`agent/README.md`](agent/README.md). Sur le site : Mes PC → Relier un PC.
 
 ## Configuration (facultatif)
 

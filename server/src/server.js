@@ -3,8 +3,11 @@ import express from 'express';
 import path from 'node:path';
 import { config, googleEnabled, mailEnabled } from './config.js';
 import { loadSession } from './sessions.js';
+import { billingEnabled } from './plans.js';
 import { auth } from './routes/auth.js';
 import { account } from './routes/account.js';
+import { agent } from './routes/agent.js';
+import { billing, stripeWebhook } from './routes/billing.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -36,11 +39,20 @@ app.use((_req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '20kb' }));
+// Stripe signe le corps brut de la requête : cette route passe avant la lecture JSON.
+app.post('/api/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res, next) =>
+  Promise.resolve(stripeWebhook(req, res)).catch(next));
+
+// 100 Ko : de quoi envoyer une photo de profil déjà réduite à 128 × 128.
+app.use(express.json({ limit: '100kb' }));
 
 // Protection CSRF : toute requête qui modifie quelque chose doit venir de notre propre site.
 app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // L'agent Windows n'a pas de cookie : il s'identifie avec son propre jeton secret.
+  if (req.path.startsWith('/agent/')) {
+    return req.is('application/json') ? next() : res.status(415).json({ error: 'Format attendu : JSON.' });
+  }
   const origin = req.headers.origin;
   let ok = false;
   try { ok = Boolean(origin) && new URL(origin).host === req.headers.host; } catch { ok = false; }
@@ -51,7 +63,9 @@ app.use('/api', (req, res, next) => {
 
 app.use(loadSession);
 app.use(auth);
+app.use(agent);
 app.use(account);
+app.use(billing);
 
 // Pages de l'espace connecté : accessibles seulement avec une session complète.
 app.use('/app', (req, res, next) => {
@@ -83,5 +97,6 @@ app.use((err, _req, res, _next) => {
 app.listen(config.port, () => {
   console.log(`\n  MySleep est lancé : ${config.publicUrl}`);
   console.log(`  Connexion Google : ${googleEnabled() ? 'activée' : 'désactivée (GOOGLE_CLIENT_ID manquant)'}`);
+  console.log(`  Paiement Premium : ${billingEnabled() ? 'activé (Stripe)' : 'désactivé (clés Stripe manquantes)'}`);
   console.log(`  Envoi d'e-mails  : ${mailEnabled() ? 'activé' : 'désactivé (les codes s’affichent ici)'}\n`);
 });
