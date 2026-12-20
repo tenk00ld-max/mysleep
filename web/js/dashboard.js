@@ -1,6 +1,7 @@
 // Tableau de bord : PC reliés au compte (état fourni uniquement par l'agent).
 import { get } from './api.js';
-import { handleAuthError, initAppShell, toast, formatDate } from './ui.js';
+import { handleAuthError, initAppShell, initPublicShell, toast, formatDate } from './ui.js';
+import { setLoading, reveal } from './fx.js';
 import { pixelSvg } from './pixel.js';
 
 const $ = (s) => document.querySelector(s);
@@ -46,6 +47,11 @@ function renderMachine(m) {
 }
 
 async function main() {
+  initPublicShell();
+  const kv = $('#account-kv');
+  const machines = $('#machines');
+  setLoading(kv);
+  setLoading(machines);
   let user;
   try { user = await initAppShell(); } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); return; }
 
@@ -53,17 +59,22 @@ async function main() {
   $('#acc-username').textContent = user.username;
   $('#acc-email').textContent = user.email;
   $('#acc-totp').textContent = user.totpEnabled ? 'Activée' : 'Désactivée';
-  $('#acc-recovery').textContent = `${user.recoveryLeft} code${user.recoveryLeft > 1 ? 's' : ''} restant${user.recoveryLeft > 1 ? 's' : ''}`;
+  $('#acc-recovery').textContent = user.totpEnabled
+    ? `${user.recoveryLeft} code${user.recoveryLeft > 1 ? 's' : ''} restant${user.recoveryLeft > 1 ? 's' : ''}`
+    : '—';
+  $('#totp-banner').hidden = user.totpEnabled;
+  reveal(kv);
 
   const flash = sessionStorage.getItem('ms-flash');
   if (flash) { sessionStorage.removeItem('ms-flash'); toast(flash); }
 
   try {
-    const { machines } = await get('/api/account/machines');
-    $('#no-machine').hidden = machines.length > 0;
-    const list = $('#machine-list');
-    list.hidden = machines.length === 0;
-    list.replaceChildren(...machines.map(renderMachine));
+    const { machines: list } = await get('/api/account/machines');
+    $('#no-machine').hidden = list.length > 0;
+    const ul = $('#machine-list');
+    ul.hidden = list.length === 0;
+    ul.replaceChildren(...list.map(renderMachine));
+    reveal(machines);
   } catch (err) {
     if (!handleAuthError(err)) toast(err.message, 'error');
   }

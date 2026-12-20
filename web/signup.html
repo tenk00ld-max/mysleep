@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="js/boot.js"></script>
   <title>Rejoindre la sieste, MySleep</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,11 +17,17 @@
       <a class="logo" href="index.html">
         <span data-art="lune" data-size="32"></span>
         MySleep
-        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+        <span class="zzz" aria-hidden="true"><span></span><span></span><span></span></span>
       </a>
-      <nav class="site-nav" aria-label="Navigation">
-        <a href="login.html">J'ai déjà un compte</a>
-      </nav>
+      <div class="header-tools">
+        <nav class="site-nav" aria-label="Navigation">
+          <a href="login.html">J'ai déjà un compte</a>
+        </nav>
+        <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
+          <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
+          <span class="switch-thumb"></span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -55,7 +62,7 @@
               <label for="email">Adresse e-mail</label>
               <input id="email" name="email" type="email" autocomplete="email" required>
             </div>
-            <button class="btn btn--block" type="submit">Mouton suivant</button>
+            <button class="btn btn--block" type="submit" data-magnetic>Mouton suivant</button>
           </form>
         </section>
 
@@ -71,7 +78,7 @@
               <input id="code" name="code" class="code-input" type="text" inputmode="numeric"
                      autocomplete="one-time-code" maxlength="6" required>
             </div>
-            <button class="btn btn--block" type="submit">Mouton suivant</button>
+            <button class="btn btn--block" type="submit" data-magnetic>Mouton suivant</button>
           </form>
           <p class="auth-foot">
             <button type="button" class="link-btn" id="resend">Renvoyer un code</button>
@@ -105,14 +112,14 @@
               <label for="password-confirm">Confirme le mot de passe</label>
               <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" required>
             </div>
-            <button class="btn btn--block" type="submit">Mouton suivant</button>
+            <button class="btn btn--block" type="submit" data-magnetic>Mouton suivant</button>
           </form>
         </section>
 
         <!-- 4. Double authentification -->
         <section class="step" id="step-totp" aria-labelledby="t-totp" hidden>
           <h1 id="t-totp">Ferme à double tour</h1>
-          <p class="lead">Scanne ce QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…).</p>
+          <p class="lead">Recommandé : scanne ce QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…).</p>
           <div class="qr-box">
             <img id="qr" alt="QR code de la double authentification" width="168" height="168">
             <div>
@@ -129,6 +136,10 @@
             </div>
             <button class="btn btn--block" type="submit">Activer et terminer</button>
           </form>
+          <div class="skip-row">
+            <button type="button" class="btn btn--ghost btn--small" id="skip-totp" data-tip="Tu pourras l'activer depuis ton profil">Plus tard, je dors déjà</button>
+          </div>
+          <p class="hint">La double authentification protège ton PC même si quelqu'un découvre ton mot de passe. Tu peux l'activer plus tard dans Profil, Sécurité.</p>
         </section>
 
         <!-- 5. Codes de secours -->
@@ -143,7 +154,7 @@
           <div class="field">
             <label><input type="checkbox" id="codes-saved"> J'ai bien rangé mes codes de secours</label>
           </div>
-          <a class="btn btn--block" id="go-app" aria-disabled="true">Entrer dans ma chambre</a>
+          <a class="btn btn--block" id="go-app" aria-disabled="true" data-magnetic>Entrer dans ma chambre</a>
         </section>
       </div>
       <p class="auth-foot">En créant un compte, tu acceptes que MySleep garde ton e-mail et ton pseudo pour te connecter. Rien d'autre.</p>

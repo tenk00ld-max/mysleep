@@ -1,4 +1,6 @@
-// Page de présentation : dessine les pixel arts.
-import { hydrateArt } from './pixel.js';
+// Page de présentation (et page 404) : effets + easter egg de la console.
+import { initPublicShell } from './ui.js';
+import { initSheepGame } from './sheep-game.js';
 
-hydrateArt();
+initPublicShell();
+initSheepGame();

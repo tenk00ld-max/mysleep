@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="../js/boot.js"></script>
   <title>Installer l'agent, MySleep</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,17 +17,37 @@
       <a class="logo" href="dashboard.html">
         <span data-art="lune" data-size="32"></span>
         MySleep
-        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+        <span class="zzz" aria-hidden="true"><span></span><span></span><span></span></span>
       </a>
       <nav class="site-nav app-nav" aria-label="Espace MySleep">
         <a href="dashboard.html">Mes PC</a>
         <a href="download.html">Installer l'agent</a>
         <a href="profile.html">Profil</a>
-        <a class="user-chip" href="profile.html" data-user-chip aria-label="Mon profil">
-          <span class="chip-avatar"></span><span class="chip-name"></span>
-        </a>
-        <button type="button" class="btn btn--ghost btn--small" data-logout>Bonne nuit</button>
       </nav>
+      <div class="header-tools">
+        <div class="search" data-search>
+          <button type="button" class="search-toggle" aria-label="Rechercher (Ctrl + K)" aria-expanded="false" data-tip="Rechercher (Ctrl + K)"><span data-icon="loupe"></span></button>
+          <input type="search" placeholder="Aller à…" aria-label="Rechercher une page ou un réglage" role="combobox" aria-controls="search-results" aria-expanded="true" autocomplete="off">
+          <ul class="search-results" id="search-results" role="listbox" hidden></ul>
+        </div>
+        <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
+          <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
+          <span class="switch-thumb"></span>
+        </button>
+        <div class="menu-anchor">
+          <button type="button" class="user-chip" data-user-chip aria-label="Menu du compte">
+            <span class="chip-avatar"></span><span class="chip-name"></span>
+          </button>
+          <div class="menu" data-user-menu role="menu" hidden>
+            <a class="menu-item" role="menuitem" href="profile.html#profil">Mon profil</a>
+            <a class="menu-item" role="menuitem" href="profile.html#securite">Sécurité</a>
+            <a class="menu-item" role="menuitem" href="profile.html#preferences">Préférences</a>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" role="menuitem" data-menu-theme>Jour / nuit <kbd>Alt T</kbd></button>
+            <button type="button" class="menu-item" role="menuitem" data-logout>Bonne nuit</button>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
   <main class="app-main">

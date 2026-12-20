@@ -58,6 +58,15 @@ Ouvre Chrome sur **http://localhost:3000**. Pour arrêter le serveur : `Ctrl + C
 
 ---
 
+## Petites choses à savoir
+
+- **Thème jour / nuit** : l'interrupteur dans l'en-tête, ou <kbd>Alt</kbd> + <kbd>T</kbd>.
+- **Recherche** (espace connecté) : <kbd>Ctrl</kbd> + <kbd>K</kbd> ou <kbd>/</kbd>.
+- **Préférences** (Profil → Préférences) : thème, lumière qui suit la souris, verre liquide (à couper si le Chromebook rame), animations.
+- **Double authentification** : facultative à l'inscription, activable ou désactivable ensuite dans Profil → Sécurité.
+- **Actions sensibles** (fermer les sessions, désactiver l'A2F) : il faut **maintenir** le bouton enfoncé.
+- **Easter egg** : sur la page d'accueil, tape ↑ ↑ ↓ ↓ ← → ← → B A.
+
 ## Configuration (facultatif)
 
 Copie `server/.env.example` en `server/.env` et remplis ce dont tu as besoin, puis redémarre le serveur.

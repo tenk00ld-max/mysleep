@@ -1,9 +1,8 @@
 // Inscription en 4 étapes (4 moutons) : e-mail → code → pseudo + mot de passe → double authentification.
-import { hydrateArt } from './pixel.js';
 import { get, post } from './api.js';
-import { busy, formData, initPasswordToggles, showFormError, toast } from './ui.js';
+import { busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
 
-hydrateArt();
+initPublicShell();
 initPasswordToggles();
 
 const $ = (s) => document.querySelector(s);
@@ -17,7 +16,8 @@ function show(step) {
     el.classList.toggle('is-done', i < index || step === 'recovery');
     el.classList.toggle('is-current', i === index && step !== 'recovery');
   });
-  $('#sheep-label').textContent = step === 'recovery' ? 'Quatre moutons sur quatre' : `Mouton ${index + 1} sur 4`;
+  $('#sheep-label').textContent = step === 'recovery' ? 'Quatre moutons sur quatre'
+    : step === 'totp' ? 'Mouton 4 sur 4 (facultatif)' : `Mouton ${index + 1} sur 4`;
   const first = $(`#step-${step} input`);
   if (first) first.focus();
   if (step === 'totp') loadTotp();
@@ -150,6 +150,16 @@ $('#form-totp').addEventListener('submit', async (e) => {
   } catch (err) {
     showFormError(form, err);
     $('#totp-code').select();
+  }
+});
+
+$('#skip-totp').addEventListener('click', async (e) => {
+  try {
+    await busy(e.currentTarget, 'Un instant…', () => post('/api/auth/totp/skip'));
+    sessionStorage.setItem('ms-flash', 'Compte créé ! Pense à activer la double authentification dans ton profil.');
+    location.href = '/app/dashboard.html';
+  } catch (err) {
+    toast(err.message, 'error');
   }
 });
 

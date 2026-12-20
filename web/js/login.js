@@ -1,9 +1,8 @@
 // Page de connexion : mot de passe, puis code de double authentification.
-import { hydrateArt } from './pixel.js';
 import { get, post } from './api.js';
-import { busy, formData, initPasswordToggles, showFormError, toast } from './ui.js';
+import { busy, formData, initPasswordToggles, initPublicShell, showFormError, toast } from './ui.js';
 
-hydrateArt();
+initPublicShell();
 initPasswordToggles();
 
 const $ = (s) => document.querySelector(s);
@@ -52,7 +51,6 @@ get('/api/auth/state').then((s) => {
 
 function route(next) {
   if (next === 'totp') show('totp');
-  else if (next === 'totp-setup') location.href = '/signup.html';
   else location.href = '/app/dashboard.html';
 }
 

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="js/boot.js"></script>
   <title>Se réveiller, MySleep</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,11 +17,17 @@
       <a class="logo" href="index.html">
         <span data-art="lune" data-size="32"></span>
         MySleep
-        <span class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></span>
+        <span class="zzz" aria-hidden="true"><span></span><span></span><span></span></span>
       </a>
-      <nav class="site-nav" aria-label="Navigation">
-        <a href="signup.html">Créer un compte</a>
-      </nav>
+      <div class="header-tools">
+        <nav class="site-nav" aria-label="Navigation">
+          <a href="signup.html">Créer un compte</a>
+        </nav>
+        <button type="button" class="switch" data-theme-toggle aria-label="Mode nuit" data-tip="Jour / nuit (Alt + T)">
+          <span class="switch-icons"><span data-icon="soleil"></span><span data-icon="croissant"></span></span>
+          <span class="switch-thumb"></span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -53,7 +60,7 @@
               <button type="button" class="btn btn--ghost btn--small" data-toggle-password="password" aria-pressed="false">Voir</button>
             </div>
           </div>
-          <button class="btn btn--block" type="submit">Se réveiller</button>
+          <button class="btn btn--block" type="submit" data-magnetic>Se réveiller</button>
         </form>
       </section>
 
@@ -68,7 +75,7 @@
             <input id="totp-code" name="code" class="code-input" type="text" inputmode="numeric"
                    autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
           </div>
-          <button class="btn btn--block" type="submit">Ouvrir les deux yeux</button>
+          <button class="btn btn--block" type="submit" data-magnetic>Ouvrir les deux yeux</button>
         </form>
         <p class="auth-foot">
           <button type="button" class="link-btn" id="use-recovery">Utiliser un code de secours</button>

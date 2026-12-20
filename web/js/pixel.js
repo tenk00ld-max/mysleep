@@ -9,6 +9,41 @@ export const ACCENTS = {
 };
 
 export const ART = {
+  z: [
+    '#####',
+    '...#.',
+    '..#..',
+    '.#...',
+    '#####',
+  ],
+  soleil: [
+    '#..#..#',
+    '.#...#.',
+    '..###..',
+    '###.###',
+    '..###..',
+    '.#...#.',
+    '#..#..#',
+  ],
+  croissant: [
+    '..###..',
+    '.##....',
+    '##.....',
+    '##.....',
+    '##.....',
+    '.##....',
+    '..###..',
+  ],
+  loupe: [
+    '.####...',
+    '#....#..',
+    '#....#..',
+    '#....#..',
+    '.####...',
+    '.....##.',
+    '......##',
+    '.......#',
+  ],
   lune: [
     '....####....',
     '..#####.....',
@@ -145,6 +180,22 @@ export function pixelSvg(name, { accent = 'lune', size = 48, title = '' } = {}) 
   return `<svg class="px-art" viewBox="0 0 ${w} ${h}" width="${size}" height="${Math.round((size * h) / w)}" shape-rendering="crispEdges" ${label}>${rects}</svg>`;
 }
 
+/**
+ * Dessin monochrome (couleur = currentColor), qui prend la taille de son conteneur.
+ * Utilisé pour les Z, les icônes soleil / lune / loupe.
+ */
+export function pixelIcon(name) {
+  const rows = ART[name];
+  const w = Math.max(...rows.map((r) => r.length));
+  let rects = '';
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] !== '.') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;
+    }
+  });
+  return `<svg viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+
 /** Remplace chaque <span data-art="nom"> de la page par son dessin. */
 export function hydrateArt(root = document) {
   root.querySelectorAll('[data-art]').forEach((el) => {
@@ -153,5 +204,9 @@ export function hydrateArt(root = document) {
       size: Number(el.dataset.size) || 48,
       title: el.dataset.title || '',
     });
+  });
+  // Les Z qui montent sont dessinés en pixels (la police rend le Z comme un 2 ou un S).
+  root.querySelectorAll('.zzz > span, [data-icon]').forEach((el) => {
+    el.innerHTML = pixelIcon(el.dataset.icon || 'z');
   });
 }

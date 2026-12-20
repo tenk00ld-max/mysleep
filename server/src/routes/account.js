@@ -7,7 +7,9 @@ import { config } from '../config.js';
 import { db, save, findUserById, findUserByUsername } from '../db.js';
 import { hashPassword, verifyPassword, passwordProblem, rateLimit } from '../security.js';
 import { requireAuth, removeSessions, destroyCurrent } from '../sessions.js';
-import { checkSecondFactor, generateRecoveryCodes } from './auth.js';
+import { checkSecondFactor, generateRecoveryCodes, totpSetupPayload } from './auth.js';
+import { verifyCode } from '../totp.js';
+import { updateSessionData } from '../sessions.js';
 
 export const account = Router();
 
@@ -109,6 +111,40 @@ account.post('/api/account/recovery-codes', (req, res) => {
   u.totp.recovery = hashes;
   save();
   res.json({ recoveryCodes: codes });
+});
+
+// --- Activer la double authentification plus tard ---
+account.get('/api/account/totp/setup', async (req, res) => {
+  if (req.user.totp.enabled) return res.status(400).json({ error: 'La double authentification est déjà activée.' });
+  res.json(await totpSetupPayload(req.session, req.user));
+});
+
+account.post('/api/account/totp/enable', (req, res) => {
+  const u = req.user;
+  if (u.totp.enabled) return res.status(400).json({ error: 'La double authentification est déjà activée.' });
+  if (!rateLimit(`totp-en:${u.id}`, 10, 15 * 60_000)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie plus tard.' });
+  const secret = req.session.data.totpSecret;
+  if (!secret) return res.status(400).json({ error: 'Recharge la page pour générer un nouveau QR code.' });
+  const step = verifyCode(secret, req.body?.code);
+  if (step === null) return res.status(400).json({ error: "Code incorrect. Vérifie que l'heure de ton téléphone est à jour.", field: 'code' });
+  const { codes, hashes } = generateRecoveryCodes();
+  u.totp = { enabled: true, secret, lastStep: step, recovery: hashes, enabledAt: Date.now() };
+  updateSessionData(req.session, { totpSecret: null });
+  save();
+  res.json({ user: publicUser(u), recoveryCodes: codes });
+});
+
+account.post('/api/account/totp/disable', async (req, res) => {
+  const u = req.user;
+  if (!u.totp.enabled) return res.status(400).json({ error: "La double authentification n'est pas activée." });
+  if (!rateLimit(`totp-dis:${u.id}`, 6, 15 * 60_000)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie plus tard.' });
+  if (!(await verifyPassword(String(req.body?.password || ''), u.passwordHash))) {
+    return res.status(400).json({ error: 'Mot de passe incorrect.', field: 'password' });
+  }
+  if (!checkSecondFactor(u, req.body?.code)) return res.status(400).json({ error: 'Code incorrect.', field: 'code' });
+  u.totp = { enabled: false, secret: null, lastStep: -1, recovery: [] };
+  save();
+  res.json({ user: publicUser(u) });
 });
 
 // --- Sessions ---

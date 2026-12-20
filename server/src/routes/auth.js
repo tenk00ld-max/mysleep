@@ -155,19 +155,34 @@ auth.post('/api/auth/profile', requireStage('profile'), async (req, res) => {
 });
 
 // --- Étape 4 : activer la double authentification ---
-auth.get('/api/auth/totp/setup', requireStage('totp-setup'), async (req, res) => {
-  const user = findUserById(req.session.userId);
-  if (!user) return res.status(401).json({ error: 'Compte introuvable.', code: 'stage' });
-  let secret = req.session.data.totpSecret;
+/** Prépare (ou reprend) une clé A2F gardée dans la session, et renvoie le QR code. */
+export async function totpSetupPayload(session, user) {
+  let secret = session.data.totpSecret;
   if (!secret) {
     secret = generateSecret();
-    updateSessionData(req.session, { totpSecret: secret });
+    updateSessionData(session, { totpSecret: secret });
   }
   const uri = otpauthUri({ secret, account: user.username });
   const qr = await QRCode.toDataURL(uri, {
-    margin: 2, scale: 6, color: { dark: '#0d0e1aff', light: '#e6e8f5ff' },
+    margin: 2, scale: 6, color: { dark: '#0d0e1aff', light: '#ffffffff' },
   });
-  res.json({ secret: secret.match(/.{1,4}/g).join(' '), uri, qr });
+  return { secret: secret.match(/.{1,4}/g).join(' '), uri, qr };
+}
+
+auth.get('/api/auth/totp/setup', requireStage('totp-setup'), async (req, res) => {
+  const user = findUserById(req.session.userId);
+  if (!user) return res.status(401).json({ error: 'Compte introuvable.', code: 'stage' });
+  res.json(await totpSetupPayload(req.session, user));
+});
+
+// La double authentification est facultative : on peut l'activer plus tard depuis le profil.
+auth.post('/api/auth/totp/skip', requireStage('totp-setup'), (req, res) => {
+  const user = findUserById(req.session.userId);
+  if (!user) return res.status(401).json({ error: 'Compte introuvable.', code: 'stage' });
+  user.totp.skippedAt = Date.now();
+  save();
+  advanceSession(req, res, { stage: 'full', userId: user.id, data: { totpSecret: null } });
+  res.json({ next: 'app' });
 });
 
 auth.post('/api/auth/totp/confirm', requireStage('totp-setup'), (req, res) => {
@@ -198,9 +213,9 @@ auth.post('/api/auth/login', async (req, res) => {
   const ok = user ? await verifyPassword(password, user.passwordHash) : (await burnPasswordTime(password), false);
   if (!ok) return res.status(400).json({ error: 'Identifiant ou mot de passe incorrect.' });
 
-  const stage = user.totp.enabled ? 'totp' : 'totp-setup';
+  const stage = user.totp.enabled ? 'totp' : 'full';
   startSession(req, res, { stage, userId: user.id });
-  res.json({ next: stage });
+  res.json({ next: stage === 'totp' ? 'totp' : 'app' });
 });
 
 // --- Code A2F à la connexion ---
@@ -281,9 +296,9 @@ auth.get('/auth/google/callback', async (req, res) => {
   let user = findUserByGoogleId(info.sub) || findUserByEmail(email);
   if (user) {
     if (!user.googleId) { user.googleId = info.sub; save(); }
-    const stage = user.totp.enabled ? 'totp' : 'totp-setup';
+    const stage = user.totp.enabled ? 'totp' : 'full';
     startSession(req, res, { stage, userId: user.id });
-    return res.redirect(stage === 'totp' ? '/login.html?step=totp' : '/signup.html');
+    return res.redirect(stage === 'totp' ? '/login.html?step=totp' : '/app/dashboard.html');
   }
 
   // Nouveau compte : l'adresse est déjà vérifiée par Google, on passe au pseudo + mot de passe.
