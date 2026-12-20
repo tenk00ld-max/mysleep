@@ -32,12 +32,26 @@ OutputDir=..\publish
 OutputBaseFilename=MySleepSetup
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+; Apparence aux couleurs du site (Inno Setup 6.7 : thème sombre intégré, fond #0b0c18,
+; images en pixels générées par images\generer.py, une par réglage d'échelle Windows).
+WizardStyle=modern dark hidebevels includetitlebar
+WizardBackColor=#0b0c18
+WizardImageFile=images\cote-202x386.png,images\cote-269x515.png,images\cote-336x643.png,images\cote-403x772.png,images\cote-430x824.png,images\cote-498x953.png,images\cote-534x1022.png
+WizardImageBackColor=#0b0c18
+WizardSmallImageFile=images\lune-58.png,images\lune-77.png,images\lune-97.png,images\lune-116.png,images\lune-124.png,images\lune-143.png,images\lune-159.png
+WizardSmallImageBackColor=none
 UninstallDisplayIcon={app}\MySleepAgent.exe
 UninstallDisplayName=MySleep
 
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+
+[Messages]
+fr.WelcomeLabel1=Bienvenue dans MySleep
+fr.WelcomeLabel2=MySleep te permet de retrouver ce PC depuis ton navigateur, où que tu sois.%n%nAucun port n'est ouvert sur ta box : ce PC se connecte lui-même au site, en connexion chiffrée. Personne ne peut le piloter sans ton compte, et tu peux couper la souris, le clavier ou expulser quelqu'un à tout moment.
+fr.FinishedHeadingLabel=MySleep est installé
+fr.FinishedLabel=Il reste une étape : relier ce PC à ton compte. La fenêtre MySleep va s'ouvrir avec un code à recopier sur le site.
+fr.FinishedLabelNoIcons=Il reste une étape : relier ce PC à ton compte. La fenêtre MySleep va s'ouvrir avec un code à recopier sur le site.
 
 [Tasks]
 Name: "service"; Description: "Écran de connexion, fenêtres UAC et Ctrl+Alt+Suppr (service Windows MySleep)"; GroupDescription: "Options :"
