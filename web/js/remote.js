@@ -25,7 +25,7 @@ const REASONS = {
   'capture-impossible': "Le PC n'a pas pu capturer son écran (écran verrouillé par Windows sans le service MySleep, ou écran éteint).",
   'refusée-sur-le-pc': 'Les connexions sont désactivées dans le menu de l’agent sur le PC.',
   'canal-coupé': 'Le PC a perdu sa connexion avec MySleep.',
-  'erreur-agent': "L'agent a rencontré une erreur. Son journal est dans %LOCALAPPDATA%\\MySleep\\agent.log.",
+  'erreur-agent': "L'agent du PC s'est arrêté pendant la session. Son journal est sur le PC : dossier %LOCALAPPDATA%\\MySleep\\logs (ou C:\\ProgramData\\MySleep\\logs s'il tourne en service), fichier agent-AAAAMMJJ.log.",
   'non-disponible': "L'agent de ce PC est trop ancien pour le bureau à distance. Mets-le à jour.",
   'fermée': 'Connexion fermée.',
   'coupée-sur-le-pc': 'La personne devant le PC a mis fin à la session.',
@@ -623,25 +623,33 @@ $('#btn-stats').addEventListener('click', () => {
   $('#btn-stats').setAttribute('aria-pressed', String(!statsBox.hidden));
 });
 
-/* Le PC envoie du H.264 (carte graphique) mais ce navigateur n'en décode aucune image :
-   on lui demande de repasser en VP8 au lieu de laisser un écran noir. Vérifié 20 s au début. */
+/* Le PC envoie du H.264 (carte graphique) mais ce navigateur n'en décode plus aucune image (au début, ou
+   en cours de route : décodeur matériel de Chrome qui lâche) : on lui demande de repasser en VP8 au lieu de
+   laisser une image figée. Surveillé pendant toute la session ; une seule demande. */
 function watchDecoding() {
   let stuck = 0;
-  let checks = 0;
+  let lastPackets = 0;
+  let lastFrames = 0;
   const timer = setInterval(async () => {
-    if (!pc || ended || ++checks > 20) { clearInterval(timer); return; }
+    if (!pc || ended) { clearInterval(timer); return; }
     let inb = null;
     const codecs = new Map();
     (await pc.getStats()).forEach((r) => {
       if (r.type === 'inbound-rtp' && r.kind === 'video') inb = r;
       if (r.type === 'codec') codecs.set(r.id, r.mimeType);
     });
+    if (!inb) return;
     // Tant que rien n'est décodé, Chrome n'indique pas toujours le codec : on se fie aux paquets reçus.
-    // Le PC ignore la demande s'il n'est pas en H.264.
-    const codec = codecs.get(inb?.codecId) || '';
-    if (inb && (inb.packetsReceived || 0) > 50 && !inb.framesDecoded && (!codec || /h264/i.test(codec))) stuck++;
+    const codec = codecs.get(inb.codecId) || '';
+    if (codec && !/h264/i.test(codec)) { clearInterval(timer); return; } // déjà en VP8 : rien à surveiller
+    const packets = inb.packetsReceived || 0;
+    const frames = inb.framesDecoded || 0;
+    // Des paquets arrivent (au moins ~1 image/s même écran immobile) mais aucune image n'est décodée.
+    if (packets - lastPackets > 15 && frames === lastFrames) stuck++;
     else stuck = 0;
-    if (stuck >= 4) {
+    lastPackets = packets;
+    lastFrames = frames;
+    if (stuck >= 3) {
       clearInterval(timer);
       sendCtl({ t: 'vp8' });
     }

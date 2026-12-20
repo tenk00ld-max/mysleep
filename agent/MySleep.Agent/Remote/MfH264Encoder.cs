@@ -77,12 +77,55 @@ internal sealed unsafe class MfH264Encoder : IVideoEncoder
 
     private static string NameOf(IMFActivate a)
     {
-        try { return a.GetAllocatedString(TransformAttributeKeys.MftFriendlyNameAttribute); }
+        try { return a.GetAllocatedString(TransformAttributeKeys.MftFriendlyNameAttribute) ?? "encodeur matériel"; }
         catch { return "encodeur matériel"; }
+    }
+
+    // ---------- Garde-fou : un pilote qui fait planter l'agent n'a droit qu'à un essai ----------
+    // Un plantage dans le pilote de la carte graphique tue le processus sans passer par nos « catch ».
+    // On pose un témoin pendant qu'un encodeur matériel tourne, retiré à l'arrêt normal. S'il est encore
+    // là au lancement suivant, l'agent s'est arrêté net en plein H.264 : on reste en VP8 pour cette version.
+    private static readonly string Folder = Path.GetDirectoryName(Log.Folder)!;
+    private static readonly string RunningMark = Path.Combine(Folder, "h264-en-cours.txt");
+    private static readonly string BlockedMark = Path.Combine(Folder, "h264-bloque.txt");
+    private static int _liveEncoders;
+
+    private static bool BlockedAfterCrash()
+    {
+        try
+        {
+            if (File.Exists(RunningMark))
+            {
+                File.WriteAllText(BlockedMark, AgentInfo.Version);
+                File.Delete(RunningMark);
+            }
+            if (!File.Exists(BlockedMark)) return false;
+            if (File.ReadAllText(BlockedMark).Trim() == AgentInfo.Version) return true;
+            File.Delete(BlockedMark); // nouvelle version de l'agent : on retente
+            return false;
+        }
+        catch { return false; }
+    }
+
+    private static void MarkRunning(bool running)
+    {
+        try
+        {
+            if (running) { Directory.CreateDirectory(Folder); File.WriteAllText(RunningMark, AgentInfo.Version); }
+            else if (File.Exists(RunningMark)) File.Delete(RunningMark);
+        }
+        catch { /* sans importance */ }
     }
 
     private static string? Probe()
     {
+        if (BlockedAfterCrash())
+        {
+            CoreLog.Warn("Encodeur de la carte graphique désactivé : l'agent s'est arrêté brutalement pendant une session en H.264. VP8 sur le processeur (on retentera à la prochaine version).");
+            return null;
+        }
+        // Arrêt normal du programme (fermeture, arrêt du service) : ce n'est pas un plantage.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => MarkRunning(false);
         try
         {
             var all = Enumerate().ToList();
@@ -177,6 +220,7 @@ internal sealed unsafe class MfH264Encoder : IVideoEncoder
 
         _pump = new Thread(Pump) { IsBackground = true, Name = "MySleep H.264", Priority = ThreadPriority.AboveNormal };
         _pump.Start();
+        if (Interlocked.Increment(ref _liveEncoders) == 1) MarkRunning(true);
     }
 
     private static void Configure(IMFTransform mft, int width, int height, int kbps, int fps)
@@ -411,15 +455,25 @@ internal sealed unsafe class MfH264Encoder : IVideoEncoder
         if (_disposed) return;
         _disposed = true;
         _running = false;
+        try { _mft.ProcessMessage(TMessageType.MessageNotifyEndOfStream, 0); } catch { }
+        try { _mft.ProcessMessage(TMessageType.MessageNotifyEndStreaming, 0); } catch { }
+        // Un encodeur asynchrone s'arrête par IMFShutdown : GetEvent (bloqué dans la boucle) rend alors
+        // MF_E_SHUTDOWN et le fil se termine. L'événement vide n'est qu'un second moyen de le réveiller.
         try
         {
-            // Réveille la boucle d'événements bloquée sur GetEvent.
-            _events.QueueEvent((int)MediaEventTypes.Unknown, Guid.Empty, Result.Ok, null);
+            using var shutdown = _mft.QueryInterfaceOrNull<IMFShutdown>();
+            shutdown?.Shutdown();
         }
         catch { }
-        _pump.Join(500);
-        try { _mft.ProcessMessage(TMessageType.MessageNotifyEndOfStream, 0); } catch { }
-        try { _mft.ProcessMessage(TMessageType.MessageCommandFlush, 0); } catch { }
+        try { _events.QueueEvent((int)MediaEventTypes.Unknown, Guid.Empty, Result.Ok, null); } catch { }
+
+        if (!_pump.Join(2000))
+        {
+            // Le fil est encore dans le pilote : libérer l'encodeur sous ses pieds ferait planter tout l'agent.
+            // On préfère le laisser (quelques Mo) jusqu'à la fin du programme.
+            CoreLog.Warn("Encodeur de la carte graphique bloqué à l'arrêt : laissé de côté jusqu'à la fermeture de l'agent");
+            return;
+        }
         if (_codecApi != 0) Marshal.Release(_codecApi);
         _events.Dispose();
         _mft.Dispose();
@@ -427,5 +481,6 @@ internal sealed unsafe class MfH264Encoder : IVideoEncoder
         _activate.Dispose();
         _needInput.Dispose();
         _haveOutput.Dispose();
+        if (Interlocked.Decrement(ref _liveEncoders) == 0) MarkRunning(false);
     }
 }
