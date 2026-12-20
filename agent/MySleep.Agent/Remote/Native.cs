@@ -67,6 +67,64 @@ internal static class Native
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint count, INPUT[] inputs, int size);
 
+    // ---------- Niveau d'intégrité (fenêtres « administrateur ») ----------
+    [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern nint OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] public static extern nint GetCurrentProcess();
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(nint handle);
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(nint process, uint access, out nint token);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern bool GetTokenInformation(nint token, int infoClass, nint info, int length, out int returned);
+    [DllImport("advapi32.dll")] public static extern nint GetSidSubAuthorityCount(nint sid);
+    [DllImport("advapi32.dll")] public static extern nint GetSidSubAuthority(nint sid, uint index);
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, TOKEN_QUERY = 0x0008;
+    private const int TokenIntegrityLevel = 25;
+
+    /// <summary>
+    /// Niveau d'intégrité d'un processus (0x2000 normal, 0x3000 administrateur, 0x4000 système).
+    /// null : processus inaccessible ; -1 : jeton illisible faute de droits (processus plus élevé que nous).
+    /// </summary>
+    public static int? IntegrityOf(nint process)
+    {
+        if (!OpenProcessToken(process, TOKEN_QUERY, out var token)) return Marshal.GetLastWin32Error() == 5 ? -1 : null;
+        try
+        {
+            GetTokenInformation(token, TokenIntegrityLevel, 0, 0, out var size);
+            if (size <= 0) return null;
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, size, out _)) return null;
+                var sid = Marshal.ReadIntPtr(buffer); // TOKEN_MANDATORY_LABEL.Label.Sid
+                var count = Marshal.ReadByte(GetSidSubAuthorityCount(sid));
+                return count == 0 ? null : Marshal.ReadInt32(GetSidSubAuthority(sid, (uint)(count - 1)));
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>
+    /// La fenêtre au premier plan appartient-elle à un programme plus élevé que nous ?
+    /// Si oui, Windows (UIPI) jette la souris et le clavier simulés sans le dire.
+    /// </summary>
+    public static bool ForegroundIsHigher(int ownIntegrity)
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == 0) return false;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0) return false;
+        var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process == 0) return Marshal.GetLastWin32Error() == 5; // refus : processus protégé ou plus élevé
+        try
+        {
+            var level = IntegrityOf(process);
+            return level == -1 || (level is int l && l > ownIntegrity);
+        }
+        finally { CloseHandle(process); }
+    }
+
     // ---------- Bureaux (écran de connexion, UAC) ----------
     public const uint DESKTOP_ALL = 0x01FF;
     public const uint GENERIC_ALL = 0x10000000;

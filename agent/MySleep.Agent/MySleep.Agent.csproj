@@ -11,7 +11,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>MySleepAgent</AssemblyName>
     <RootNamespace>MySleep.Agent</RootNamespace>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>MySleep Agent</Product>
     <Company>MySleep</Company>
@@ -34,6 +34,7 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <!-- Fenêtre de l'agent : page locale affichée par le moteur d'Edge (présent sur Windows 10 et 11) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
   </ItemGroup>
 
   <ItemGroup>

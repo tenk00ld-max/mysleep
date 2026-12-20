@@ -18,10 +18,16 @@ internal sealed class WinInput : IInputSink, IDisposable
     private readonly bool _followDesktop;
     private readonly HashSet<string> _down = new();
     private readonly HashSet<int> _buttons = new();
+    private readonly int _ownIntegrity;
+    private long _applied, _refused;
+    private volatile string? _problem;
+    private long _lastCheck;
 
     public WinInput(bool followDesktop)
     {
         _followDesktop = followDesktop;
+        _ownIntegrity = Native.IntegrityOf(Native.GetCurrentProcess()) ?? 0x2000;
+        CoreLog.Info($"Saisie : niveau d'intégrité 0x{_ownIntegrity:X} ({(_ownIntegrity >= 0x4000 ? "système" : _ownIntegrity >= 0x3000 ? "administrateur" : "normal")})");
         _thread = new Thread(Run) { IsBackground = true, Name = "MySleep saisie" };
         _thread.Start();
     }
@@ -32,7 +38,8 @@ internal sealed class WinInput : IInputSink, IDisposable
         {
             try
             {
-                if (_followDesktop) Native.FollowInputDesktop();
+                if (_followDesktop && !Native.FollowInputDesktop())
+                    SetProblem("le service MySleep n'arrive pas à atteindre le bureau affiché");
                 action();
             }
             catch (Exception ex)
@@ -47,8 +54,45 @@ internal sealed class WinInput : IInputSink, IDisposable
         if (!_queue.IsAddingCompleted) _queue.TryAdd(action);
     }
 
-    private static void Send(params Native.INPUT[] inputs) =>
-        Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Native.INPUT>());
+    public InputHealth Health => new(Interlocked.Read(ref _applied), Interlocked.Read(ref _refused), _problem);
+
+    private void SetProblem(string? problem)
+    {
+        if (_problem == problem) return;
+        _problem = problem;
+        if (problem != null) CoreLog.Warn($"Saisie : {problem}");
+        else CoreLog.Info("Saisie : de nouveau acceptée par Windows");
+    }
+
+    /// <summary>
+    /// Vérifie (au plus 2 fois par seconde, ou à chaque clic / touche) si Windows va jeter nos commandes :
+    /// une fenêtre lancée « en administrateur » au premier plan bloque un programme normal (UIPI).
+    /// </summary>
+    private void CheckForeground(bool force)
+    {
+        if (_ownIntegrity >= 0x4000) return; // service MySleep (système) : rien ne lui est fermé
+        var now = Environment.TickCount64;
+        if (!force && now - _lastCheck < 500) return;
+        _lastCheck = now;
+        SetProblem(Native.ForegroundIsHigher(_ownIntegrity)
+            ? "une fenêtre lancée en administrateur est au premier plan sur le PC : Windows bloque la souris et le clavier venant de MySleep. Active le service MySleep (fenêtre MySleep → Réglages) pour pouvoir la piloter."
+            : null);
+    }
+
+    private void Send(params Native.INPUT[] inputs)
+    {
+        var sent = Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Native.INPUT>());
+        if (sent == inputs.Length && _problem != null && _ownIntegrity >= 0x4000) SetProblem(null);
+        if (sent == inputs.Length && _problem == null) { Interlocked.Increment(ref _applied); return; }
+        Interlocked.Increment(ref _refused);
+        if (sent != inputs.Length)
+        {
+            var err = Marshal.GetLastWin32Error();
+            SetProblem(err == 5
+                ? "Windows refuse la saisie simulée (écran sécurisé ou fenêtre protégée au premier plan)"
+                : $"Windows a refusé la saisie (erreur {err})");
+        }
+    }
 
     private static Native.INPUT Mouse(uint flags, int dx = 0, int dy = 0, uint data = 0) => new()
     {
@@ -63,6 +107,7 @@ internal sealed class WinInput : IInputSink, IDisposable
         // Coordonnées absolues 0..65535 sur l'écran principal (celui qui est capturé).
         var ax = (int)Math.Round(Math.Clamp(x, 0, 1) * 65535);
         var ay = (int)Math.Round(Math.Clamp(y, 0, 1) * 65535);
+        CheckForeground(false);
         Send(Mouse(Native.MOUSEEVENTF_MOVE | Native.MOUSEEVENTF_ABSOLUTE, ax, ay));
     });
 
@@ -72,6 +117,7 @@ internal sealed class WinInput : IInputSink, IDisposable
     public void MouseButton(int button, bool down) => Post(() =>
     {
         if (down) _buttons.Add(button); else _buttons.Remove(button);
+        CheckForeground(down);
         var (flags, data) = button switch
         {
             0 => (down ? Native.MOUSEEVENTF_LEFTDOWN : Native.MOUSEEVENTF_LEFTUP, 0u),
@@ -97,10 +143,11 @@ internal sealed class WinInput : IInputSink, IDisposable
     {
         if (!KeyMap.TryGet(code, out var scan, out var extended)) return;
         if (down) _down.Add(code); else if (!_down.Remove(code)) return;
+        CheckForeground(down);
         SendKey(scan, extended, down);
     });
 
-    private static void SendKey(ushort scan, bool extended, bool down)
+    private void SendKey(ushort scan, bool extended, bool down)
     {
         var flags = Native.KEYEVENTF_SCANCODE | (extended ? Native.KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : Native.KEYEVENTF_KEYUP);
         Send(new Native.INPUT

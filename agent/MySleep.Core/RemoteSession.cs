@@ -32,6 +32,16 @@ public sealed class RemoteSession : IDisposable
     private RtpVideoSender? _videoSender;
     private readonly HostControls _controls;
     private int _lastMoveSeq = -1;
+    // Codecs vidéo : H.264 (carte graphique) si possible, sinon VP8 (processeur).
+    private const int Vp8PayloadType = 96, H264PayloadType = 102;
+    // Profil « constrained baseline » + mode de paquetage 1 : ce que tous les Chrome décodent (souvent sur la carte graphique).
+    private const string H264Fmtp = "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f";
+    private readonly string? _hardwareName;
+    private bool _h264Negotiated, _hardwareFailed;
+    private volatile bool _forceVp8;
+    private volatile string _codecDescription = "VP8";
+    private long _inputReceived;
+    private string? _inputProblemSent;
     private IScreenSource? _screen;
     private IAudioSource? _audio;
     private Thread? _videoThread;
@@ -62,9 +72,15 @@ public sealed class RemoteSession : IDisposable
         // Format VP8 déclaré ici : la liste fournie par VpxVideoEncoder vient d'une ancienne version
         // de SIPSorceryMedia.Abstractions dont l'énumération des codecs a changé (elle annoncerait H263).
         // + extension « playout-delay » à 0 : Chrome affiche chaque image sans la retenir (voir PlayoutDelayExtension).
-        var vp8 = new VideoFormat(VideoCodecsEnum.VP8, 96);
+        // Si le PC a un encodeur H.264 sur la carte graphique, on le propose EN PREMIER ; VP8 reste toujours
+        // proposé : c'est le repli si le navigateur refuse H.264 ou si l'encodeur matériel ne démarre pas.
+        var formats = new List<SDPAudioVideoMediaFormat>();
+        _hardwareName = services.HardwareEncoderName;
+        if (_hardwareName != null)
+            formats.Add(new(new VideoFormat(VideoCodecsEnum.H264, H264PayloadType, 90000, H264Fmtp)));
+        formats.Add(new(new VideoFormat(VideoCodecsEnum.VP8, Vp8PayloadType)));
         _pc.addTrack(new MediaStreamTrack(SDPMediaTypesEnum.video, false,
-            new List<SDPAudioVideoMediaFormat> { new(vp8) }, MediaStreamStatusEnum.SendOnly,
+            formats, MediaStreamStatusEnum.SendOnly,
             headerExtensions: new Dictionary<int, RTPHeaderExtension> { [6] = new PlayoutDelayExtension(6) }));
 
         _opus = _audioEncoder.SupportedFormats.First(f => f.Codec == AudioCodecsEnum.OPUS);
@@ -159,8 +175,13 @@ public sealed class RemoteSession : IDisposable
         // tant que le délai reste bas (démarrer trop haut sature la box et tout se met à ramer).
         var start = EffectiveQuality.Resolve(_profile, _limits, 1920, 1080, 60).Kbps;
         _netKbps = Math.Min(start, StartKbps) < start ? StartKbps : 0;
-        var videoFormat = _pc.VideoStream?.GetSendingFormat();
-        _videoSender = new RtpVideoSender(_pc, videoFormat?.ID ?? 96);
+        // Le navigateur a-t-il accepté H.264 (mode de paquetage 1) ? Sinon : VP8.
+        var accepted = _pc.VideoStream?.RemoteTrack?.Capabilities ?? new List<SDPAudioVideoMediaFormat>();
+        _h264Negotiated = _hardwareName != null && accepted.Any(f =>
+            f.ID == H264PayloadType && f.ToVideoFormat().Codec == VideoCodecsEnum.H264);
+        if (_hardwareName != null)
+            CoreLog.Info($"Session {Short}: encodeur matériel {_hardwareName} ; H.264 {(_h264Negotiated ? "accepté" : "refusé")} par le navigateur");
+        _videoSender = new RtpVideoSender(_pc);
         _videoThread = new Thread(VideoLoop) { IsBackground = true, Name = "MySleep vidéo", Priority = ThreadPriority.AboveNormal };
         _videoThread.Start();
 
@@ -187,7 +208,8 @@ public sealed class RemoteSession : IDisposable
 
     private void VideoLoop()
     {
-        Vp8Encoder? encoder = null;
+        IVideoEncoder? encoder = null;
+        var emptyStreak = 0;
         byte[]? i420 = null;
         ScreenFrame? last = null;
         long lastSentAt = 0;
@@ -221,15 +243,25 @@ public sealed class RemoteSession : IDisposable
                     if (encoder is null || encoder.Width != q.Width || encoder.Height != q.Height)
                     {
                         encoder?.Dispose();
-                        encoder = new Vp8Encoder(q.Width, q.Height, q.Kbps, q.Fps);
+                        encoder = CreateEncoder(q);
+                        _codecDescription = encoder.Description;
                         _keyFrame = true;
-                        CoreLog.Info($"Session {Short}: {q.Width}×{q.Height} à {q.Fps} i/s, {q.Kbps} kb/s (VP8 temps réel, vitesse {encoder.Speed}, {Environment.ProcessorCount} cœurs)");
+                        emptyStreak = 0;
+                        CoreLog.Info($"Session {Short}: {q.Width}×{q.Height} à {q.Fps} i/s, {q.Kbps} kb/s ({encoder.Description}, {Environment.ProcessorCount} cœurs)");
                     }
                     else
                     {
                         // Même taille d'image : on change juste le débit, sans image complète ni coupure.
                         encoder.SetBitrate(q.Kbps);
                     }
+                }
+                if (_forceVp8 && encoder.Codec == "H264")
+                {
+                    _forceVp8 = false;
+                    FallBackToVp8("le navigateur n'arrive pas à décoder ce H.264");
+                    encoder.Dispose();
+                    encoder = null;
+                    continue;
                 }
                 var quality = _quality!;
                 var interval = 1000.0 / quality.Fps;
@@ -253,34 +285,60 @@ public sealed class RemoteSession : IDisposable
                 _keyFrame = false;
                 var ts = _clock.ElapsedMilliseconds;
                 if (ts <= lastTs) ts = lastTs + 1;
-                var encoded = encoder.Encode(i420, ts, (int)Math.Round(interval), wantKey, out var isKey);
+                byte[]? encoded;
+                bool isKey;
+                try
+                {
+                    encoded = encoder.Encode(i420, ts, (int)Math.Round(interval), wantKey, out isKey);
+                }
+                catch (Exception ex) when (encoder.Codec == "H264")
+                {
+                    // L'encodeur de la carte graphique a lâché : on continue en VP8, sans couper la session.
+                    FallBackToVp8($"erreur d'encodage : {ex.Message}");
+                    encoder.Dispose();
+                    encoder = null;
+                    continue;
+                }
+                // Encodeur matériel qui ne rend plus rien pendant 3 s : même repli.
+                emptyStreak = encoded is { Length: > 0 } ? 0 : emptyStreak + 1;
+                if (encoder.Codec == "H264" && emptyStreak > quality.Fps * 3)
+                {
+                    FallBackToVp8("aucune image produite depuis 3 s");
+                    encoder.Dispose();
+                    encoder = null;
+                    continue;
+                }
                 lastTs = ts;
                 var spent = _clock.Elapsed.TotalMilliseconds - t0;
                 encAvg = encAvg == 0 ? spent : encAvg * 0.85 + spent * 0.15;
 
                 if (encoded is { Length: > 0 })
                 {
-                    sender.Send(encoded, (uint)(ts * 90)); // horloge RTP vidéo : 90 000 par seconde
+                    // horloge RTP vidéo : 90 000 par seconde
+                    if (encoder.Codec == "H264") sender.SendH264(encoded, (uint)(ts * 90), H264PayloadType);
+                    else sender.SendVp8(encoded, (uint)(ts * 90), Vp8PayloadType);
                     lastSentAt = _clock.ElapsedMilliseconds;
                     _framesThisSecond++;
                     _bytesThisSecond += encoded.Length;
                     _encodeMsThisSecond += spent;
                     if (isKey) _keyFramesThisSecond++;
                 }
-                else if (wantKey) _keyFrame = true; // image sautée par le contrôle de débit : on redemande
+                // Image sautée par le contrôle de débit : on redemande (VP8). En H.264 la sortie a un temps de
+                // retard : l'image complète arrive à l'appel suivant, la redemander en ferait deux.
+                else if (wantKey && encoder.Codec != "H264") _keyFrame = true;
 
                 // Vitesse d'encodage : on garde de la marge pour ne jamais prendre de retard.
-                if (_clock.ElapsedMilliseconds - lastSpeedCheck >= 500)
+                if (encoder is Vp8Encoder vp && _clock.ElapsedMilliseconds - lastSpeedCheck >= 500)
                 {
                     lastSpeedCheck = _clock.ElapsedMilliseconds;
-                    if (encAvg > interval * 0.6) encoder.SetSpeed(encoder.Speed - 2);
-                    else if (encAvg < interval * 0.25 && encoder.Speed < -6) encoder.SetSpeed(encoder.Speed + 1);
+                    if (encAvg > interval * 0.6) vp.SetSpeed(vp.Speed - 2);
+                    else if (encAvg < interval * 0.25 && vp.Speed < -6) vp.SetSpeed(vp.Speed + 1);
                 }
 
                 // Même au plus rapide le PC ne suit pas : on baisse les images par seconde (honnête et mesuré).
                 if (_clock.ElapsedMilliseconds - _lastStatsAt >= 1000)
                 {
-                    slowSeconds = encAvg > interval * 0.9 && encoder.Speed <= -16 ? slowSeconds + 1 : 0;
+                    slowSeconds = encAvg > interval * 0.9 && (encoder is not Vp8Encoder v || v.Speed <= -16) ? slowSeconds + 1 : 0;
                     if (slowSeconds >= 3 && quality.Fps > 15)
                     {
                         fpsCap = Math.Max(15, (int)(quality.Fps * 0.75));
@@ -288,7 +346,8 @@ public sealed class RemoteSession : IDisposable
                         _profileChanged = true;
                         CoreLog.Warn($"Session {Short}: encodage trop lent ({encAvg:F0} ms), passage à {fpsCap} i/s");
                     }
-                    _encoderSpeed = encoder.Speed;
+                    _encoderSpeed = encoder is Vp8Encoder v2 ? v2.Speed : 0;
+                    _codecDescription = encoder.Description;
                 }
                 TickStats();
             }
@@ -299,6 +358,30 @@ public sealed class RemoteSession : IDisposable
             }
         }
         encoder?.Dispose();
+    }
+
+    private IVideoEncoder CreateEncoder(EffectiveQuality q)
+    {
+        if (_h264Negotiated && !_hardwareFailed)
+        {
+            try
+            {
+                var hw = _services.CreateHardwareEncoder(q.Width, q.Height, q.Kbps, q.Fps);
+                if (hw != null) return hw;
+            }
+            catch (Exception ex)
+            {
+                FallBackToVp8($"démarrage impossible : {ex.Message}");
+            }
+        }
+        return new Vp8Encoder(q.Width, q.Height, q.Kbps, q.Fps);
+    }
+
+    private void FallBackToVp8(string why)
+    {
+        _hardwareFailed = true;
+        _keyFrame = true;
+        CoreLog.Warn($"Session {Short}: encodeur de la carte graphique abandonné ({why}) : passage en VP8 sur le processeur");
     }
 
     // ---------- Pertes de paquets : renvoi, sinon image complète ----------
@@ -338,6 +421,19 @@ public sealed class RemoteSession : IDisposable
         _keyFrame = true;
     }
 
+    private object InputStats()
+    {
+        var h = _services.Input.Health;
+        // Un nouveau problème de saisie : on prévient le navigateur une fois, en clair.
+        if (h.Problem != _inputProblemSent)
+        {
+            _inputProblemSent = h.Problem;
+            if (h.Problem != null) CoreLog.Warn($"Session {Short}: saisie bloquée : {h.Problem}");
+            Send(new { t = "input-warn", text = h.Problem });
+        }
+        return new { received = Interlocked.Read(ref _inputReceived), applied = h.Applied, refused = h.Refused, problem = h.Problem };
+    }
+
     private void TickStats()
     {
         if (_clock.ElapsedMilliseconds - _lastStatsAt < 1000) return;
@@ -359,11 +455,13 @@ public sealed class RemoteSession : IDisposable
             targetFps = q?.Fps ?? 0,
             targetKbps = q?.Kbps ?? 0,
             speed = _encoderSpeed,
+            codec = _codecDescription,
             nacks = Interlocked.Exchange(ref _nacksThisSecond, 0),
             resent = _videoSender?.Resent ?? 0,
             keyFrames = _keyFramesThisSecond,
             profile = _profile.Id,
             limits = new { _limits.MaxHeight, _limits.MaxFps, _limits.FileTransfer },
+            input = InputStats(),
         });
         _framesThisSecond = 0;
         _bytesThisSecond = 0;
@@ -427,6 +525,7 @@ public sealed class RemoteSession : IDisposable
             var t = m.GetProperty("t").GetString();
             var input = _services.Input;
             // La personne devant le PC a coupé la souris ou le clavier : on ignore ces commandes.
+            if (t is "mm" or "mr" or "md" or "mu" or "wh" or "kd" or "ku") Interlocked.Increment(ref _inputReceived);
             if (!_controls.Mouse && t is "mm" or "mr" or "md" or "mu" or "wh") return;
             if (!_controls.Keyboard && t is "kd" or "ku" or "cad") return;
             if (dc == _fast)
@@ -452,6 +551,10 @@ public sealed class RemoteSession : IDisposable
                 case "ku": input.Key(m.GetProperty("c").GetString() ?? "", false); break;
                 case "rel": input.ReleaseAll(); break;
                 case "kf": RequestKeyFrame(); break;
+                case "vp8":
+                    // Le navigateur reçoit du H.264 mais n'arrive à en décoder aucune image : retour à VP8.
+                    if (!_hardwareFailed) { _forceVp8 = true; CoreLog.Warn($"Session {Short}: le navigateur ne décode pas le H.264 de ce PC"); }
+                    break;
                 case "ping":
                     // Réponse immédiate, sur le même canal : le navigateur mesure le délai réel (file d'attente comprise).
                     try { dc.send(JsonSerializer.Serialize(new { t = "pong", id = m.GetProperty("id").GetInt32() })); } catch { }

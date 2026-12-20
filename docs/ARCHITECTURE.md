@@ -59,7 +59,7 @@ Contraintes qui pèsent le plus sur l'architecture :
 ### B. MySleep Agent (Windows, C#)
 - **.NET 10 (LTS)**, application en arrière-plan avec icône dans la zone de notification.
 - Capture d'écran : **DXGI Desktop Duplication** (rapide, accès direct à l'image dans la carte graphique).
-- Encodage vidéo : **VP8 logiciel** (libvpx, via SIPSorceryMedia.Encoders), décodé nativement par Chrome. Simple et fiable, mais il utilise le processeur : la 4K à 120 i/s n'est en général pas atteignable ; l'agent baisse alors les images par seconde tout seul et la page « Mesures » affiche les vraies valeurs. Un encodeur matériel (H.264 NVENC/QSV/AMF) reste une amélioration possible.
+- Encodage vidéo : **H.264 sur la carte graphique** quand le PC en a un (Media Foundation : NVIDIA NVENC, AMD AMF, Intel Quick Sync), sinon **VP8 logiciel** (libvpx) sur le processeur. Les deux sont proposés au navigateur ; l'agent choisit H.264 si Chrome l'accepte et que l'encodeur démarre, et repasse en VP8 sans couper la session si l'encodeur échoue, se bloque 3 s, ou si le navigateur n'arrive à décoder aucune image (il le signale). « Mesures » affiche l'encodeur réellement utilisé. `MYSLEEP_NO_GPU=1` force VP8.
 - WebRTC côté C# : bibliothèque **SIPSorcery** (WebRTC en C# pur, compatible Chrome). Image VP8 + son Opus + canal de données (souris, clavier, presse-papiers, fichiers), le tout chiffré DTLS-SRTP de bout en bout.
 - Entrées : API Windows `SendInput` (souris absolue, molette, clavier via scancodes).
 - Son : capture **WASAPI loopback** (bibliothèque NAudio) puis encodage Opus.
@@ -137,7 +137,8 @@ Le site n'affichera « Réveil possible » que si ces vérifications **et** un t
 - Débit réglé sur le délai mesuré (ping toutes les 250 ms sur un canal sans renvoi) : départ à 2 Mb/s, baisse dès que la file d'attente de la box se remplit, mémoire du débit de saturation. Sous 1,5 Mb/s l'image passe en 720p plutôt que de sauter des images.
 - Souris sur un canal de données sans renvoi ni ordre : une perte ne retient jamais les mouvements suivants.
 - Résultats clic → image : en local 103 → 54 ms ; liaison 70 ms 184 → 163 ms avec un débit 8 fois plus élevé (image nette) ; avec 2 % de pertes 197 → 177 ms.
-- Limite honnête : Parsec utilise l'encodeur matériel de la carte graphique (H.264/H.265) et son propre protocole. L'encodage matériel (Media Foundation) est la prochaine étape possible ; il n'a pas pu être testé ici (pas de carte graphique Windows).
+- Encodage matériel H.264 (agent 0.6) : `MfH264Encoder` (MFT asynchrone matériel, CBR, faible latence, sans images B, image complète à la demande). Le découpage RTP (RFC 6184, FU-A), la négociation H.264/VP8 et les quatre replis vers VP8 sont testés de bout en bout dans Chromium avec un encodeur H.264 de test ; **l'encodeur Media Foundation lui-même n'a pas pu être exécuté ici** (pas de Windows ni de carte graphique) : seule sa compilation est vérifiée. Le journal de l'agent indique l'encodeur trouvé et tout repli.
+- Limite honnête : même avec l'encodage matériel, Parsec garde de l'avance (protocole UDP maison, capture directement en mémoire graphique sans copie vers le processeur). Ici l'image passe encore par le processeur (capture → conversion → encodeur).
 
 ### 3.4 Clavier
 - Certaines combinaisons (Ctrl+Alt+Suppr, touche Rechercher du Chromebook) ne peuvent pas être capturées par une page web. On ajoute des boutons dédiés dans la barre d'outils.

@@ -119,6 +119,7 @@ function createPeer(iceServers) {
     if (!video.srcObject) video.srcObject = new MediaStream();
     video.srcObject.addTrack(e.track);
     video.play().catch(() => {});
+    if (e.track.kind === 'video') watchDecoding();
   });
   pc.addEventListener('datachannel', (e) => {
     if (e.channel.label === 'mysleep-fast') {
@@ -210,6 +211,11 @@ function onChannelMessage(e) {
   }
   if (m.t === 'stats') agentStats = m;
   else if (m.t === 'perm') onPermissions(m);
+  else if (m.t === 'input-warn') {
+    // Le PC dit que Windows bloque la souris / le clavier (mesuré sur le PC, pas supposé).
+    if (m.text) toast(`Le PC ne peut pas appliquer ta souris et ton clavier : ${m.text}`, 'error');
+    else toast('Souris et clavier de nouveau acceptés par le PC.', 'ok');
+  }
   else if (m.t === 'clip') {
     navigator.clipboard.writeText(m.text || '')
       .then(() => toast(m.text ? 'Presse-papiers du PC copié ici.' : 'Le presse-papiers du PC est vide (ou ne contient pas de texte).', 'ok'))
@@ -617,6 +623,31 @@ $('#btn-stats').addEventListener('click', () => {
   $('#btn-stats').setAttribute('aria-pressed', String(!statsBox.hidden));
 });
 
+/* Le PC envoie du H.264 (carte graphique) mais ce navigateur n'en décode aucune image :
+   on lui demande de repasser en VP8 au lieu de laisser un écran noir. Vérifié 20 s au début. */
+function watchDecoding() {
+  let stuck = 0;
+  let checks = 0;
+  const timer = setInterval(async () => {
+    if (!pc || ended || ++checks > 20) { clearInterval(timer); return; }
+    let inb = null;
+    const codecs = new Map();
+    (await pc.getStats()).forEach((r) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') inb = r;
+      if (r.type === 'codec') codecs.set(r.id, r.mimeType);
+    });
+    // Tant que rien n'est décodé, Chrome n'indique pas toujours le codec : on se fie aux paquets reçus.
+    // Le PC ignore la demande s'il n'est pas en H.264.
+    const codec = codecs.get(inb?.codecId) || '';
+    if (inb && (inb.packetsReceived || 0) > 50 && !inb.framesDecoded && (!codec || /h264/i.test(codec))) stuck++;
+    else stuck = 0;
+    if (stuck >= 4) {
+      clearInterval(timer);
+      sendCtl({ t: 'vp8' });
+    }
+  }, 1000);
+}
+
 function startStatsLoop() {
   statsTimer = setInterval(collectStats, 1000);
 }
@@ -675,7 +706,8 @@ async function collectStats() {
     ['Décodage ici', decode != null ? `${decode} ms/image` : '—'],
     ['Tampon de lecture', jitter != null ? `${jitter} ms` : '—'],
     ['Liaison', local ? (relay ? 'Relais TURN (Premium)' : local.candidateType === 'host' ? 'Directe (réseau local)' : 'Directe (Internet)') : '—'],
-    ['Codec', 'VP8 temps réel + Opus'],
+    ['Codec', a.codec || 'VP8 temps réel + Opus'],
+    ['Souris et clavier', a.input ? `${a.input.received} reçues par le PC · ${a.input.applied} appliquées${a.input.refused ? ` · ${a.input.refused} bloquées par Windows` : ''}` : '—'],
   ];
   statsBox.replaceChildren(...rows.flatMap(([k, v]) => {
     const dt = document.createElement('dt');

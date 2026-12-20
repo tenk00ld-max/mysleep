@@ -50,7 +50,15 @@ public interface IInputSink
     string? GetClipboardText();
     /// <summary>Ctrl + Alt + Suppr : possible seulement avec le service MySleep installé.</summary>
     bool SecureAttention();
+    /// <summary>
+    /// Ce que Windows a réellement fait des commandes : appliquées, refusées, et la raison connue
+    /// d'un refus (ex. fenêtre administrateur au premier plan). Mesuré, jamais supposé.
+    /// </summary>
+    InputHealth Health => new(0, 0, null);
 }
+
+/// <summary>Bilan de la saisie simulée : nombre de commandes appliquées / refusées, et problème en cours.</summary>
+public sealed record InputHealth(long Applied, long Refused, string? Problem);
 
 /// <summary>Son du PC (ce que l'utilisateur entendrait) : PCM 16 bits, 48 kHz, stéréo entrelacé.</summary>
 public interface IAudioSource : IDisposable
@@ -70,4 +78,13 @@ public interface ISessionServices
     string FilesFolder { get; }
     /// <summary>Prévient la personne devant le PC qu'une session commence ou se termine.</summary>
     void NotifyLocal(string message);
+
+    /// <summary>
+    /// Nom de l'encodeur H.264 matériel de ce PC (carte graphique), ou null s'il n'y en a pas.
+    /// Sert à proposer H.264 au navigateur ; l'encodeur est créé ensuite par <see cref="CreateHardwareEncoder"/>.
+    /// </summary>
+    string? HardwareEncoderName => null;
+
+    /// <summary>Crée l'encodeur H.264 matériel. Lève une exception s'il ne démarre pas (on repasse alors en VP8).</summary>
+    IVideoEncoder? CreateHardwareEncoder(int width, int height, int kbps, int fps) => null;
 }

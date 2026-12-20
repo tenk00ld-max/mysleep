@@ -243,8 +243,21 @@ function renderWake(m, box) {
     const confirmSleep = (mode, text) => () => {
       if (confirm(`${text}\n\nCe PC va se mettre en VEILLE dans quelques secondes. Enregistre ton travail. Continuer ?`)) wakeSend('wake-test', m, { mode });
     };
-    if (w.capabilities?.timer) actions.append(btn('Tester le réveil programmé', confirmSleep('timer', 'Le PC doit se réveiller seul 2 minutes après la mise en veille.'), !online));
-    if (w.capabilities?.wol) actions.append(btn('Tester le réveil réseau', confirmSleep('wol', 'Ton autre PC enverra le signal de réveil 1 minute après la mise en veille.'), !online || !w.relayLive));
+    const c = w.capabilities || {};
+    actions.append(btn('Tester le réveil programmé', confirmSleep('timer', 'Le PC doit se réveiller seul 2 minutes après la mise en veille.'), !online || !c.timer));
+    actions.append(btn('Tester le réveil réseau', confirmSleep('wol', 'Ton autre PC enverra le signal de réveil 1 minute après la mise en veille.'), !online || !c.wol || !w.relayLive));
+    // Pourquoi un test n'est pas possible : on le dit, au lieu d'un bouton grisé sans explication.
+    const why = [];
+    if (!online) why.push('Les tests demandent que le PC soit allumé et relié au site.');
+    if (!c.timer) why.push('Réveil programmé impossible ici : la veille ou les minuteries de réveil ne sont pas disponibles (voir ci-dessus).');
+    if (!c.wol) {
+      why.push(w.adapter?.kind === 'wifi'
+        ? 'Réveil réseau : la carte Wi-Fi n’est pas autorisée à réveiller le PC, ou ne le déclare pas. En Wi-Fi c’est souvent impossible ; un câble Ethernet marche bien mieux.'
+        : 'Réveil réseau : la carte réseau n’est pas autorisée à réveiller le PC (Gestionnaire de périphériques → carte réseau → Gestion de l’alimentation → « Autoriser ce périphérique à sortir l’ordinateur du mode veille »), puis relance l’analyse.');
+    } else if (!w.relayLive) {
+      why.push('Réveil réseau : il faut un AUTRE PC avec MySleep, allumé sur le même réseau (même box), pour envoyer le signal de réveil. MySleep n’ouvre aucun port sur la box, donc le signal ne peut pas venir d’Internet.');
+    }
+    for (const t of why) parts.push(p(t, 'hint wake-why'));
   }
   parts.push(actions);
 

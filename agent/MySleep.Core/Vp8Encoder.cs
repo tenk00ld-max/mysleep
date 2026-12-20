@@ -13,7 +13,7 @@ namespace MySleep.Core;
 /// aucune image en avance (lag 0), plusieurs cœurs, partitions pour décoder en parallèle,
 /// vitesse d'encodage ajustable en direct et débit modifiable sans repartir de zéro.
 /// </summary>
-public sealed unsafe class Vp8Encoder : IDisposable
+public sealed unsafe class Vp8Encoder : IVideoEncoder
 {
     private const int AbiVersion = 23;          // VPX_ENCODER_ABI_VERSION de la libvpx livrée
     private const uint RealtimeDeadline = 1;    // VPX_DL_REALTIME
@@ -30,6 +30,8 @@ public sealed unsafe class Vp8Encoder : IDisposable
     private readonly VpxImage _img = new();
     private bool _disposed;
 
+    public string Codec => "VP8";
+    public string Description => $"VP8 sur le processeur (vitesse {-Speed})";
     public int Width { get; }
     public int Height { get; }
     public int TargetKbps { get; private set; }

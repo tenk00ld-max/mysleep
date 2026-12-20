@@ -36,6 +36,13 @@ internal sealed class WinServices : ISessionServices, IDisposable
 
     public void NotifyLocal(string message) => _notify(message);
 
+    // Encodage H.264 par la carte graphique (Media Foundation). MYSLEEP_NO_GPU=1 le désactive (VP8 seul).
+    public string? HardwareEncoderName =>
+        Environment.GetEnvironmentVariable("MYSLEEP_NO_GPU") == "1" ? null : MfH264Encoder.HardwareName;
+
+    public IVideoEncoder? CreateHardwareEncoder(int width, int height, int kbps, int fps) =>
+        new MfH264Encoder(width, height, kbps, fps);
+
     private static readonly Guid Downloads = new("374DE290-123F-4565-9164-39C4925E467B");
 
     [DllImport("shell32.dll")]
