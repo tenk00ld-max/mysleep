@@ -155,7 +155,7 @@ auth.post('/api/auth/profile', requireStage('profile'), async (req, res) => {
   db.users.push(user);
   db.pending = db.pending.filter((p) => p !== pending);
   save();
-  advanceSession(req, res, { stage: 'totp-setup', userId: user.id });
+  advanceSession(req, res, { stage: 'totp-setup', userId: user.id, remember: wantsRemember(req.body?.remember) });
   res.json({ next: 'totp-setup' });
 });
 
@@ -207,6 +207,9 @@ auth.post('/api/auth/totp/confirm', requireStage('totp-setup'), (req, res) => {
   res.json({ next: 'app', recoveryCodes: codes });
 });
 
+/** Case « Rester connecté » cochée (formulaire : "on", JSON : true). */
+const wantsRemember = (v) => v === true || v === 'on' || v === '1';
+
 // --- Connexion par mot de passe ---
 auth.post('/api/auth/login', async (req, res) => {
   const identifier = String(req.body?.identifier || '').trim();
@@ -219,7 +222,7 @@ auth.post('/api/auth/login', async (req, res) => {
   if (!ok) return res.status(400).json({ error: 'Identifiant ou mot de passe incorrect.' });
 
   const stage = user.totp.enabled ? 'totp' : 'full';
-  startSession(req, res, { stage, userId: user.id });
+  startSession(req, res, { stage, userId: user.id, remember: wantsRemember(req.body?.remember) });
   res.json({ next: stage === 'totp' ? 'totp' : 'app' });
 });
 
@@ -252,6 +255,7 @@ auth.get('/auth/google', (req, res) => {
   if (!googleEnabled()) return res.redirect('/login.html?error=google_off');
   const state = randomToken(24);
   setCookie(res, 'ms_oauth', state, { maxAgeSec: 600 });
+  setCookie(res, 'ms_remember', req.query.remember === '1' ? '1' : '', { maxAgeSec: 600 });
   const params = new URLSearchParams({
     client_id: config.google.clientId,
     redirect_uri: redirectUri(),
@@ -267,7 +271,9 @@ auth.get('/auth/google/callback', async (req, res) => {
   const fail = (code) => res.redirect(`/login.html?error=${code}`);
   if (!googleEnabled()) return fail('google_off');
   const expected = parseCookies(req).ms_oauth;
+  const remember = parseCookies(req).ms_remember === '1';
   setCookie(res, 'ms_oauth', '', { maxAgeSec: 0 });
+  setCookie(res, 'ms_remember', '', { maxAgeSec: 0 });
   if (!expected || !req.query.state || !safeEqual(expected, req.query.state)) return fail('google_state');
   if (!req.query.code) return fail('google_cancel');
 
@@ -302,7 +308,7 @@ auth.get('/auth/google/callback', async (req, res) => {
   if (user) {
     if (!user.googleId) { user.googleId = info.sub; save(); }
     const stage = user.totp.enabled ? 'totp' : 'full';
-    startSession(req, res, { stage, userId: user.id });
+    startSession(req, res, { stage, userId: user.id, remember });
     return res.redirect(stage === 'totp' ? '/login.html?step=totp' : '/app/dashboard.html');
   }
 

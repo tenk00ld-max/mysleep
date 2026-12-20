@@ -172,6 +172,7 @@ account.get('/api/account/sessions', (req, res) => {
     .map((s) => ({
       id: s.id, userAgent: s.userAgent, ip: s.ip, createdAt: s.createdAt, lastSeen: s.lastSeen,
       current: s.id === req.session.id,
+      remember: Boolean(s.remember), expiresAt: s.expiresAt,
     }));
   res.json({ sessions: list });
 });

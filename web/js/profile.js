@@ -276,7 +276,8 @@ async function loadSessions() {
     li.innerHTML = '<div><strong></strong> <span class="here"></span><div class="meta"></div></div><button type="button" class="btn btn--ghost btn--small" data-hold-label="Maintiens…">Coucher</button>';
     li.querySelector('strong').textContent = describeAgent(s.userAgent);
     li.querySelector('.here').textContent = s.current ? 'Cet appareil' : '';
-    li.querySelector('.meta').textContent = `Ouverte le ${formatDate(s.createdAt)}, active le ${formatDate(s.lastSeen)}, IP ${s.ip}`;
+    li.querySelector('.meta').textContent = `Ouverte le ${formatDate(s.createdAt)}, active le ${formatDate(s.lastSeen)}, IP ${s.ip}`
+      + (s.remember ? ` · reste connectée (jusqu’au ${formatDate(s.expiresAt)} au plus tard si inactive)` : ' · se ferme avec le navigateur ou après 4 h sans activité');
     initHold(li.querySelector('button'), async () => {
       await del(`/api/account/sessions/${s.id}`);
       if (s.current) { location.href = '/login.html?bye=1'; return; }

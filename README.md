@@ -71,6 +71,7 @@ Ouvre Chrome sur **http://localhost:3000**. Pour arrêter le serveur : `Ctrl + C
 - **Préférences** (Profil → Préférences) : thème, lumière qui suit la souris, verre liquide (à couper si le Chromebook rame), animations.
 - **Double authentification** : facultative à l'inscription, activable ou désactivable ensuite dans Profil → Sécurité.
 - **Actions sensibles** (fermer les sessions, désactiver l'A2F) : il faut **maintenir** le bouton enfoncé.
+- **Rester connecté** : case à cocher à la connexion. Sans elle, la session se ferme avec le navigateur ou après 4 h sans activité. Avec elle, tu restes connecté 30 jours sans venir (90 jours au plus). Chaque session reste visible et peut être fermée dans Profil → Sessions.
 - **Easter egg** : sur n'importe quelle page, tape ↑ ↑ ↓ ↓ ← → ← → B A (ou clique sur la croix et les boutons de la console). Ailleurs que sur l'accueil, une console de poche monte du bas de l'écran ; on peut la cacher dans Préférences.
 - **Photo de profil** : Profil → Importer une image (recadrée en 128 × 128 dans le navigateur, option effet pixel).
 - **Premium** : page `premium.html`, configuration dans [`docs/PREMIUM.md`](docs/PREMIUM.md).

@@ -6,6 +6,10 @@
 //   totp-setup  : compte créé, il reste à activer la double authentification
 //   totp        : mot de passe correct, il reste à saisir le code A2F
 //   full        : connecté
+//
+// « Rester connecté » (remember) : choisi par la personne à la connexion. La session complète dure
+// alors 30 jours sans venir (90 jours au plus) au lieu de 4 h (24 h au plus). Elle reste visible
+// et révocable dans Profil → Sessions, et l'A2F est toujours demandée à la connexion.
 import { db, save, touch } from './db.js';
 import { config } from './config.js';
 import { randomToken, sha256, randomId } from './security.js';
@@ -35,25 +39,29 @@ const clientInfo = (req) => ({
   userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
 });
 
-function expiryFor(stage, createdAt) {
+const D = 24 * H;
+
+function expiryFor(stage, createdAt, remember) {
   const now = Date.now();
   if (stage !== 'full') return now + config.session.pendingMinutes * 60_000;
+  if (remember) return Math.min(now + config.session.rememberIdleDays * D, createdAt + config.session.rememberMaxDays * D);
   return Math.min(now + config.session.idleHours * H, createdAt + config.session.absoluteHours * H);
 }
 
 /** Crée une nouvelle session (et remplace celle du navigateur si elle existe). */
-export function startSession(req, res, { stage, userId = null, pendingId = null, data = {} }) {
+export function startSession(req, res, { stage, userId = null, pendingId = null, data = {}, remember = false }) {
   destroyCurrent(req, res, { keepCookie: true });
   const token = randomToken();
   const createdAt = Date.now();
   const session = {
     id: randomId(), tokenHash: sha256(token), stage, userId, pendingId, data,
-    createdAt, lastSeen: createdAt, expiresAt: expiryFor(stage, createdAt), attempts: 0,
+    createdAt, lastSeen: createdAt, expiresAt: expiryFor(stage, createdAt, remember), attempts: 0, remember: Boolean(remember),
     ...clientInfo(req),
   };
   db.sessions.push(session);
   save();
-  setCookie(res, COOKIE, token, { maxAgeSec: config.session.absoluteHours * 3600 });
+  // Sans « rester connecté » : cookie de navigateur, effacé à la fermeture de Chrome.
+  setCookie(res, COOKIE, token, { maxAgeSec: remember ? config.session.rememberMaxDays * 86400 : undefined });
   req.session = session;
   return session;
 }
@@ -70,6 +78,7 @@ export function advanceSession(req, res, changes) {
     userId: changes.userId ?? old?.userId ?? null,
     pendingId: changes.pendingId ?? null,
     data,
+    remember: changes.remember ?? old?.remember ?? false,
   });
 }
 
@@ -88,7 +97,7 @@ export function loadSession(req, _res, next) {
     const s = db.sessions.find((x) => x.tokenHash === hash);
     if (s && s.expiresAt > now) {
       s.lastSeen = now;
-      s.expiresAt = expiryFor(s.stage, s.createdAt);
+      s.expiresAt = expiryFor(s.stage, s.createdAt, s.remember);
       touch(); // prolongation de session : pas besoin d'écrire à chaque clic
       req.session = s;
     } else if (s) {

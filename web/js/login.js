@@ -54,6 +54,13 @@ function route(next) {
   else location.href = afterAuthUrl();
 }
 
+// « Rester connecté » s'applique aussi au bouton Google (le choix est transmis au serveur).
+const syncGoogleRemember = () => {
+  const g = $('#google-btn');
+  if (g.hasAttribute('href')) g.setAttribute('href', $('#remember').checked ? '/auth/google?remember=1' : '/auth/google');
+};
+$('#remember').addEventListener('change', syncGoogleRemember);
+
 $('#form-password').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget;

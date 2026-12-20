@@ -48,6 +48,9 @@ export const config = {
     pendingMinutes: 20,        // étapes d'inscription / code A2F
     idleHours: 4,              // déconnexion après 4 h sans activité
     absoluteHours: 24,         // une session dure au plus 24 h
+    // « Rester connecté » (case à cocher, uniquement si la personne le choisit) :
+    rememberIdleDays: 30,      // déconnexion après 30 jours sans venir
+    rememberMaxDays: 90,       // et au plus tard 90 jours après la connexion
   },
 };
 

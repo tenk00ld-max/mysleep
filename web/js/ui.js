@@ -143,6 +143,24 @@ function initThemeSwitches() {
 
 /** Ce qui est commun à toutes les pages (publiques et connectées). */
 let shellReady = false;
+/**
+ * Déjà connecté (ex. « Rester connecté ») : les boutons « Se réveiller » / « Créer mon compte »
+ * des pages publiques mènent directement à l'espace, sans repasser par la connexion.
+ */
+function showSignedIn() {
+  get('/api/auth/state').then((s) => {
+    if (s.stage !== 'full') return;
+    document.querySelectorAll('a[href="login.html"], a[href="/login.html"], a[href="signup.html"], a[href="/signup.html"]').forEach((a) => {
+      const login = a.getAttribute('href').includes('login');
+      a.setAttribute('href', '/app/dashboard.html');
+      if (a.dataset.btn) return; // bouton Start de la console : seul le lien change
+      const icon = a.querySelector('.btn-icon');
+      a.textContent = login ? 'Mes PC' : 'Mon espace';
+      if (icon) a.prepend(icon);
+    });
+  }).catch(() => { /* hors ligne : on garde les liens d'origine */ });
+}
+
 export function initPublicShell() {
   if (shellReady) return;
   shellReady = true;
@@ -156,6 +174,7 @@ export function initPublicShell() {
   initThemeSwitches();
   initGameboy();
   initTips();
+  showSignedIn();
   const nav = document.querySelector('.site-nav');
   if (nav) initSlider(nav, ':scope > a:not(.btn)', (a) => a.getAttribute('aria-current') === 'page');
   addEventListener('offline', () => toast('Connexion Internet perdue. MySleep réessaiera dès son retour.', 'error'));
