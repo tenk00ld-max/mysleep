@@ -351,7 +351,7 @@ kbd {
 }
 .btn:hover { color: var(--fg); filter: brightness(1.06); }
 .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 0 var(--edge); }
-.btn:disabled, .btn[aria-disabled='true'] {
+.btn:disabled:not(.is-progress), .btn[aria-disabled='true'] {
   --bg-btn: var(--line-strong); --fg: var(--muted); --edge: transparent;
   cursor: not-allowed;
   filter: none;
@@ -395,32 +395,47 @@ kbd {
 .mag-label { display: inline-flex; align-items: center; gap: 0.6rem; transition: transform 450ms var(--ease-spring); }
 [data-magnetic].is-near .mag-label { transition: transform 120ms linear; }
 
-/* Bouton qui devient une barre de progression (busy dans ui.js) */
+/* Bouton en cours (busy dans ui.js) : il garde sa taille et ses couleurs, son contenu est
+   remplacé par le texte d'attente, et une barre de progression avance en bas du bouton. */
 .btn.is-progress {
-  clip-path: inset(calc(50% - 5px) 0 calc(50% - 5px) 0 round 999px);
-  --bg-btn: var(--line-strong);
-  box-shadow: none;
+  color: transparent;
   transform: none;
   cursor: progress;
 }
+.btn.is-progress > :not(.btn-fill),
+.btn.is-done-ok > * { visibility: hidden; }
+.btn.is-progress::before {
+  content: attr(data-busy);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.9rem;
+  color: var(--busy-fg, var(--fg));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .btn .btn-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  left: 0;
+  bottom: 0;
+  height: 4px;
   width: calc(var(--progress, 0) * 100%);
-  background: var(--accent);
-  border-radius: inherit;
+  background: var(--busy-fg, var(--fg));
+  opacity: 0.75;
   transition: width 260ms var(--ease-out);
   pointer-events: none;
 }
-.btn--danger .btn-fill { background: var(--danger); }
-.btn.is-progress > :not(.btn-fill) { opacity: 0; }
+/* Réussi : une coche à la place du texte (jamais par-dessus) */
+.btn.is-done-ok { color: transparent; }
 .btn.is-done-ok::after {
   content: '';
   position: absolute;
   inset: 0;
-  display: grid;
   border-radius: inherit;
-  background: var(--ok);
+  background: var(--busy-fg, var(--fg));
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 7'%3E%3Cpath d='M0 3h2v2h1V4h1V3h1V2h1V1h1V0h2v2H8v1H7v1H6v1H5v1H4v1H2V6H1V5H0z'/%3E%3C/svg%3E") center / 22px no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 7'%3E%3Cpath d='M0 3h2v2h1V4h1V3h1V2h1V1h1V0h2v2H8v1H7v1H6v1H5v1H4v1H2V6H1V5H0z'/%3E%3C/svg%3E") center / 22px no-repeat;
   animation: pop 500ms var(--ease-spring);
@@ -923,7 +938,8 @@ input[type='checkbox'] { accent-color: var(--accent); width: 1.1rem; height: 1.1
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--accent-ink);
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: break-word; /* coupe entre les groupes de 4, jamais au milieu */
   font-size: 0.95rem;
 }
 .codes {
@@ -939,7 +955,12 @@ input[type='checkbox'] { accent-color: var(--accent); width: 1.1rem; height: 1.1
   font-size: 1.15rem;
   color: var(--accent-ink);
 }
-.skip-row { display: flex; justify-content: center; margin-top: 0.8rem; }
+.skip-row { display: flex; justify-content: center; margin-top: 1.4rem; }
+.skip-row + .hint, .skip-row + p { margin-top: 1.1rem; }
+/* Un bouton suivi d'un texte : jamais collés (l'ombre du bouton dépasse de 4 px en bas) */
+.btn + .hint, .btn + p, .form-actions + .hint { margin-top: 1rem; }
+/* La console de poche dépasse en bas à droite : on laisse de la place sous le contenu */
+body:has(.console.pocket) main { padding-bottom: 4.5rem; }
 
 /* ---------- Page de présentation ---------- */
 .hero { padding: 4.5rem 0 5rem; }
@@ -1564,7 +1585,8 @@ input[type='checkbox'] { accent-color: var(--accent); width: 1.1rem; height: 1.1
   .qr-box { grid-template-columns: 1fr; justify-items: center; text-align: center; }
   .auth-card .panel { padding: 1.4rem; }
   .truth li { grid-template-columns: 1fr; gap: 0.4rem; }
-  .site-nav > a[href^='#'] { display: none; }
+  .site-header .site-nav > a[href^='#'] { display: none; } /* ancres de l'accueil, pas les onglets du profil */
+  .tabs { scrollbar-width: none; } .tabs > a { flex: none; }
   .site-header .header-tools > .btn:not(.btn--gold) { display: none; }
   .site-header .btn--gold { padding: 0.55rem 0.7rem; }
   .site-header .btn--gold [data-premium-label] { display: none; }

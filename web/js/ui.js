@@ -55,6 +55,9 @@ export function showFormError(form, err) {
  * puis reprend sa forme (avec une coche si tout s'est bien passé).
  */
 export async function busy(button, waitingText, fn) {
+  // Couleur du texte du bouton AVANT de le désactiver (sert au texte d'attente et à la coche).
+  button.style.setProperty('--busy-fg', getComputedStyle(button).color);
+  button.dataset.busy = waitingText;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   const oldLabel = button.getAttribute('aria-label');
@@ -62,6 +65,7 @@ export async function busy(button, waitingText, fn) {
   const fill = document.createElement('span');
   fill.className = 'btn-fill';
   button.append(fill);
+  button.classList.remove('is-done-ok');
   button.classList.add('is-progress');
   let p = 0.08;
   button.style.setProperty('--progress', String(p));
@@ -80,12 +84,13 @@ export async function busy(button, waitingText, fn) {
     await new Promise((r) => setTimeout(r, 220));
     button.classList.remove('is-progress');
     fill.remove();
+    delete button.dataset.busy;
     button.disabled = false;
     button.removeAttribute('aria-busy');
     if (oldLabel) button.setAttribute('aria-label', oldLabel); else button.removeAttribute('aria-label');
     if (ok) {
       button.classList.add('is-done-ok');
-      setTimeout(() => button.classList.remove('is-done-ok'), 800);
+      setTimeout(() => button.classList.remove('is-done-ok'), 900);
     }
   }
 }
