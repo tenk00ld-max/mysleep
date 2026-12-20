@@ -8,7 +8,7 @@
 // 3. Tout ce qui est affiché dans « Mesures » est mesuré, rien n'est estimé.
 import { get } from './api.js';
 import { hydrateArt } from './pixel.js';
-import { initTips } from './fx.js';
+import { initTips, initSlider } from './fx.js';
 import { toast } from './ui.js';
 
 const $ = (s) => document.querySelector(s);
@@ -146,12 +146,9 @@ video.addEventListener('loadeddata', () => {
   hideOverlay();
   video.focus();
   startStatsLoop();
-  // La barre se replie pour laisser voir l'écran ; un clic sur la lune la rouvre.
-  setTimeout(() => {
-    if ($('#bar').matches(':hover, :focus-within')) return;
-    $('#bar').classList.add('is-collapsed');
-    $('#bar-handle').setAttribute('aria-expanded', 'false');
-  }, 4000);
+  // On montre la barre quelques secondes pour qu'on la découvre, puis elle se replie en pastille.
+  openBar();
+  setTimeout(() => closeBar(), 4000);
 });
 
 function finish(text, retry = false) {
@@ -238,7 +235,8 @@ function onPermissions(m) {
   if (badge) {
     const off = [!perm.mouse && 'souris', !perm.keyboard && 'clavier'].filter(Boolean);
     badge.hidden = off.length === 0;
-    badge.textContent = off.length ? `Le PC a coupé : ${off.join(' + ')}` : '';
+    badge.textContent = off.length === 2 ? 'Souris et clavier coupés par le PC'
+      : !perm.mouse ? 'Souris coupée par le PC' : !perm.keyboard ? 'Clavier coupé par le PC' : '';
   }
   if (changes.length) {
     const txt = changes.join(', ');
@@ -334,6 +332,8 @@ let keyChain = Promise.resolve();
 function keyAllowed(e) {
   if (!gotFirstFrame || ended) return false;
   if (document.activeElement !== video && !document.fullscreenElement) return false;
+  // Touches tapées dans la barre ou le panneau « Plus » : elles servent à la page, pas au PC.
+  if (document.activeElement?.closest?.('#bar, #more')) return false;
   return Boolean(e.code);
 }
 
@@ -386,11 +386,17 @@ function enableSound() {
   if (!video.muted) return;
   video.muted = false;
   video.play().catch(() => { video.muted = true; });
-  $('#btn-sound').textContent = 'Couper le son';
+  showSound();
 }
+function showSound() {
+  $('#btn-sound').setAttribute('aria-pressed', String(!video.muted));
+  $('#sound-label').textContent = video.muted ? 'Son coupé' : 'Son activé';
+  $('#btn-sound').dataset.tip = video.muted ? 'Entendre le son du PC' : 'Couper le son';
+}
+video.addEventListener('volumechange', showSound);
 $('#btn-sound').addEventListener('click', () => {
   if (video.muted) enableSound();
-  else { video.muted = true; $('#btn-sound').textContent = 'Son'; }
+  else { video.muted = true; showSound(); }
 });
 
 /* ---------- Plein écran et mode jeu ---------- */
@@ -422,16 +428,99 @@ function exitGameMode() {
 }
 $('#btn-game').addEventListener('click', () => (gameMode ? exitGameMode() : enterGameMode()));
 document.addEventListener('fullscreenchange', () => {
-  $('#btn-full').textContent = document.fullscreenElement ? 'Fenêtre' : 'Plein écran';
+  $('#full-label').textContent = document.fullscreenElement ? 'Fenêtre' : 'Plein écran';
+  $('#btn-full').dataset.tip = document.fullscreenElement ? 'Revenir en fenêtre' : 'Remplir tout l’écran';
   if (!document.fullscreenElement) exitGameMode();
   releaseAll();
 });
 
-/* ---------- Barre ---------- */
+/* ---------- Île du haut ----------
+   Repliée : une pastille (lune, nom du PC, pastille réseau). Un clic (ou un toucher) l'ouvre ;
+   elle se replie quand la souris la quitte, sauf si le panneau « Plus » est ouvert. */
+const bar = $('#bar');
+const more = $('#more');
+let closeTimer = 0;
+function openBar() {
+  clearTimeout(closeTimer);
+  bar.classList.remove('is-collapsed');
+  $('#bar-handle').setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => toolsSlider?.refresh());
+}
+// force : fermer quoi qu'il arrive. Sinon on garde l'île ouverte si la souris est dessus,
+// si le panneau « Plus » est ouvert, ou si on y navigue au clavier (focus visible).
+function closeBar(force = false) {
+  clearTimeout(closeTimer);
+  if (!force && (!more.hidden || bar.matches(':hover') || bar.querySelector(':focus-visible'))) return;
+  setMore(false);
+  bar.classList.add('is-collapsed');
+  $('#bar-handle').setAttribute('aria-expanded', 'false');
+  // Les touches repartent vers le PC.
+  if (bar.contains(document.activeElement) && gotFirstFrame && !ended) video.focus({ preventScroll: true });
+}
+function setMore(open) {
+  if (open === !more.hidden) return;
+  $('#btn-more').setAttribute('aria-expanded', String(open));
+  $('#btn-more').setAttribute('aria-pressed', String(open));
+  if (open) {
+    more.style.top = `${Math.round(bar.getBoundingClientRect().bottom + 8)}px`;
+    more.hidden = false;
+    renderQuality();
+    requestAnimationFrame(() => more.classList.add('is-open'));
+  } else {
+    more.classList.remove('is-open');
+    setTimeout(() => { if (!more.classList.contains('is-open')) more.hidden = true; }, 220);
+  }
+}
 $('#bar-handle').addEventListener('click', () => {
-  const open = $('#bar').classList.toggle('is-collapsed') === false;
-  $('#bar-handle').setAttribute('aria-expanded', String(open));
+  if (bar.classList.contains('is-collapsed')) openBar(); else closeBar(true);
 });
+// Pas d'ouverture au survol : l'île s'élargit des deux côtés et déplacerait les boutons sous la souris.
+bar.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+bar.addEventListener('pointerleave', (e) => {
+  if (e.pointerType === 'mouse') closeTimer = setTimeout(() => closeBar(), 1200);
+});
+more.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+more.addEventListener('pointerleave', () => { closeTimer = setTimeout(() => { setMore(false); closeBar(); }, 1200); });
+$('#btn-more').addEventListener('click', () => setMore(more.hidden));
+more.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.stopPropagation(); setMore(false); $('#btn-more').focus(); }
+});
+// Cliquer sur l'écran referme tout : on revient au PC.
+video.addEventListener('pointerdown', () => { setMore(false); closeBar(true); });
+const toolsSlider = initSlider($('#bar-tools'), ':scope > .remote-btn', () => false);
+
+/* Qualité : boutons segmentés (l'indicateur glisse, l'avant part, l'arrière suit),
+   reliés à la liste #quality qui reste la référence (limites de l'offre comprises). */
+let qualitySlider = null;
+function renderQuality() {
+  const sel = $('#quality');
+  const seg = $('#quality-seg');
+  if (!seg.children.length || seg.dataset.sig !== [...sel.options].map((o) => o.text + o.disabled).join('|')) {
+    seg.dataset.sig = [...sel.options].map((o) => o.text + o.disabled).join('|');
+    seg.querySelectorAll('.remote-seg-btn').forEach((b) => b.remove());
+    for (const opt of sel.options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'remote-seg-btn';
+      b.setAttribute('role', 'radio');
+      b.dataset.q = opt.value;
+      b.textContent = opt.text.split(' · ')[0];
+      b.disabled = opt.disabled;
+      if (opt.disabled) b.dataset.tip = 'Réservé à Premium';
+      b.addEventListener('click', () => {
+        if (sel.value === opt.value) return;
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event('change'));
+      });
+      seg.append(b);
+    }
+    qualitySlider ??= initSlider(seg, '.remote-seg-btn', (b) => b.getAttribute('aria-checked') === 'true');
+  }
+  for (const b of seg.querySelectorAll('.remote-seg-btn')) b.setAttribute('aria-checked', String(b.dataset.q === sel.value));
+  const cur = sel.selectedOptions[0];
+  $('#quality-hint').textContent = cur ? cur.text.split(' · ').slice(1).join(' · ') : '';
+  qualitySlider?.refresh();
+}
 $('#btn-stop').addEventListener('click', () => {
   finish(REASONS['arrêtée']);
 });
@@ -439,7 +528,7 @@ $('#retry').addEventListener('click', () => location.reload());
 $('#quality').addEventListener('change', () => {
   localStorage.setItem('ms-quality', $('#quality').value);
   sendCtl({ t: 'q', p: $('#quality').value });
-  video.focus();
+  renderQuality();
 });
 
 function applyLimits() {
@@ -447,16 +536,19 @@ function applyLimits() {
   for (const opt of sel.options) {
     const premiumOnly = opt.value === 'max' && limits.maxHeight < 2160;
     opt.disabled = premiumOnly;
-    if (premiumOnly) opt.textContent = 'Max · jusqu’à 4K 120 (Premium)';
+    if (premiumOnly) opt.textContent = 'Max · jusqu’à 4K 120, avec Premium';
   }
   if (sel.selectedOptions[0]?.disabled) sel.value = 'fluide';
   if (limits.maxFps <= 30) {
     const fluide = [...sel.options].find((o) => o.value === 'fluide');
-    fluide.textContent = 'Fluide · 30 i/s (60 avec Premium)';
+    fluide.textContent = 'Fluide · 30 images par seconde (60 avec Premium)';
   }
   const file = $('#btn-file');
   file.classList.toggle('is-locked', !limits.fileTransfer);
-  if (!limits.fileTransfer) file.dataset.tip = 'Envoi de fichiers : réservé à Premium';
+  if (!limits.fileTransfer) {
+    file.dataset.tip = 'Envoi de fichiers : réservé à Premium';
+    file.querySelector('span').textContent = 'réservé à Premium';
+  }
   if (endsAt) {
     $('#timer').hidden = false;
     const tick = () => {
@@ -567,6 +659,8 @@ async function collectStats() {
   const dot = $('#net-dot');
   dot.dataset.level = rtt == null ? '' : rtt < 40 && loss < 0.01 ? 'good' : rtt < 100 && loss < 0.04 ? 'mid' : 'bad';
   dot.title = rtt == null ? '' : `Réseau : ${rtt} ms aller-retour, ${(loss * 100).toFixed(1)} % de pertes`;
+  $('#net-label').textContent = rtt == null ? 'Qualité du réseau inconnue'
+    : `Réseau ${dot.dataset.level === 'good' ? 'bon' : dot.dataset.level === 'mid' ? 'moyen' : 'faible'}, ${rtt} ms`;
 
   if (statsBox.hidden) return;
   const a = agentStats || {};
@@ -598,6 +692,8 @@ async function main() {
   initTips();
   const saved = localStorage.getItem('ms-quality');
   if (saved && [...$('#quality').options].some((o) => o.value === saved)) $('#quality').value = saved;
+  renderQuality();
+  showSound();
   if (!machineId) { finish('Aucun PC choisi.', false); return; }
   if (!('RTCPeerConnection' in window)) { finish('Ce navigateur ne gère pas WebRTC. Utilise Chrome, Edge ou Firefox récents.'); return; }
   try {

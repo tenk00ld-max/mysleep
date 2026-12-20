@@ -27,34 +27,70 @@
       <div class="remote-drop" id="drop" hidden><p>Lâche le fichier pour l'envoyer sur le PC</p></div>
     </div>
 
-    <div class="remote-bar" id="bar">
-      <button type="button" class="remote-handle" id="bar-handle" aria-expanded="true" aria-controls="bar-tools" data-tip="Afficher / cacher la barre">
+    <!-- Île du haut : repliée, elle montre le PC et la qualité du réseau ; survolée ou touchée, elle s'ouvre. -->
+    <div class="remote-bar is-collapsed" id="bar">
+      <button type="button" class="remote-handle" id="bar-handle" aria-expanded="false" aria-controls="bar-tools" data-tip="Ouvrir / fermer la barre">
         <span data-art="lune" data-size="20"></span><span class="remote-name" id="pc-name">MySleep</span>
         <span class="remote-dot" id="net-dot" aria-hidden="true"></span>
+        <span class="sr-only" id="net-label">Qualité du réseau inconnue</span>
       </button>
+      <span class="remote-perm" id="perm-badge" role="status" hidden></span>
       <div class="remote-tools" id="bar-tools">
-        <label class="remote-field" data-tip="Qualité de l'image">
-          <span class="sr-only">Qualité</span>
-          <select id="quality">
-            <option value="eco">Éco · 720p</option>
-            <option value="equilibre" selected>Équilibré · 1080p</option>
-            <option value="fluide">Fluide · 60 i/s</option>
-            <option value="max">Max · jusqu’à 4K 120</option>
-          </select>
-        </label>
-        <button type="button" class="remote-btn" id="btn-sound" data-tip="Activer le son">Son</button>
-        <button type="button" class="remote-btn" id="btn-game" data-tip="Mode jeu : souris capturée et toutes les touches envoyées (Échap longtemps pour sortir)">Mode jeu</button>
-        <button type="button" class="remote-btn" id="btn-full" data-tip="Plein écran">Plein écran</button>
-        <button type="button" class="remote-btn" id="btn-clip-send" data-tip="Envoyer ton presse-papiers au PC">Coller vers le PC</button>
-        <button type="button" class="remote-btn" id="btn-clip-get" data-tip="Copier le presse-papiers du PC ici">Copier du PC</button>
-        <button type="button" class="remote-btn" id="btn-cad" data-tip="Envoyer Ctrl + Alt + Suppr">Ctrl Alt Suppr</button>
-        <label class="remote-btn" id="btn-file" data-tip="Envoyer un fichier dans Téléchargements\MySleep (Premium)">
-          Fichier<input type="file" id="file-input" hidden>
-        </label>
-        <button type="button" class="remote-btn" id="btn-stats" aria-pressed="false" data-tip="Mesures en direct">Mesures</button>
-        <button type="button" class="remote-btn remote-btn--stop" id="btn-stop">Déconnecter</button>
+        <button type="button" class="remote-btn" id="btn-sound" aria-pressed="false" data-tip="Entendre le son du PC">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z"/><path class="ico-on" d="M11.5 5.5a3.5 3.5 0 0 1 0 5M13 3.5a6 6 0 0 1 0 9"/><path class="ico-off" d="M11 6l4 4M15 6l-4 4"/></svg>
+          <span class="remote-label" id="sound-label">Son coupé</span>
+        </button>
+        <button type="button" class="remote-btn" id="btn-full" data-tip="Remplir tout l’écran">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
+          <span class="remote-label" id="full-label">Plein écran</span>
+        </button>
+        <button type="button" class="remote-btn" id="btn-game" aria-pressed="false" data-tip="Pour jouer : la souris reste dans l’image et toutes les touches partent au PC. Maintiens Échap pour sortir.">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5h7a3.5 3.5 0 0 1 3 5.3l-.6 1.4a1.8 1.8 0 0 1-3 .4L9.8 10H6.2l-1.1 1.6a1.8 1.8 0 0 1-3-.4l-.6-1.4a3.5 3.5 0 0 1 3-5.3z"/><path d="M5 6.5v2M4 7.5h2"/></svg>
+          <span class="remote-label">Mode jeu</span>
+        </button>
+        <button type="button" class="remote-btn" id="btn-more" aria-expanded="false" aria-controls="more" data-tip="Qualité, presse-papiers, fichiers, Ctrl + Alt + Suppr…">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.01M8 8h.01M13 8h.01"/></svg>
+          <span class="remote-label">Plus</span>
+        </button>
+        <button type="button" class="remote-btn remote-btn--stop" id="btn-stop" data-tip="Fermer la session (le PC reste allumé)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v6M4.5 4.2a5 5 0 1 0 7 0"/></svg>
+          <span class="remote-label">Quitter</span>
+        </button>
       </div>
-      <p class="remote-timer hint" id="timer" hidden></p>
+      <p class="remote-timer" id="timer" hidden></p>
+    </div>
+
+    <!-- Panneau « Plus » : tout ce qui sert moins souvent, rangé et expliqué. -->
+    <div class="remote-more" id="more" role="dialog" aria-label="Plus d’options" hidden>
+      <section>
+        <h2>Qualité de l’image</h2>
+        <div class="remote-seg" id="quality-seg" role="radiogroup" aria-label="Qualité de l’image"></div>
+        <p class="remote-more-hint" id="quality-hint"></p>
+        <select id="quality" class="sr-only" tabindex="-1" aria-hidden="true">
+          <option value="eco">Éco · 720p, pour une petite connexion</option>
+          <option value="equilibre" selected>Équilibré · 1080p, le bon réglage pour tout</option>
+          <option value="fluide">Fluide · 60 images par seconde</option>
+          <option value="max">Max · jusqu’à 4K 120</option>
+        </select>
+      </section>
+      <section>
+        <h2>Copier-coller</h2>
+        <div class="remote-more-grid">
+          <button type="button" class="remote-item" id="btn-clip-send"><b>Envoyer au PC</b><span>ce que tu as copié ici</span></button>
+          <button type="button" class="remote-item" id="btn-clip-get"><b>Récupérer du PC</b><span>ce qui est copié là-bas</span></button>
+        </div>
+      </section>
+      <section>
+        <h2>Outils</h2>
+        <div class="remote-more-grid">
+          <label class="remote-item" id="btn-file" data-tip="Le fichier arrive dans Téléchargements\MySleep sur le PC (Premium)">
+            <b>Envoyer un fichier</b><span>ou glisse-le sur l’écran</span>
+            <input type="file" id="file-input" hidden>
+          </label>
+          <button type="button" class="remote-item" id="btn-cad"><b>Ctrl + Alt + Suppr</b><span>déverrouiller, gestionnaire des tâches</span></button>
+          <button type="button" class="remote-item" id="btn-stats" aria-pressed="false"><b>Mesures</b><span>délai, images/s, débit</span></button>
+        </div>
+      </section>
     </div>
 
     <dl class="remote-stats" id="stats" hidden></dl>
