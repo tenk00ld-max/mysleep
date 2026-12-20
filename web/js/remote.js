@@ -28,6 +28,8 @@ const REASONS = {
   'erreur-agent': "L'agent a rencontré une erreur. Son journal est dans %LOCALAPPDATA%\\MySleep\\agent.log.",
   'non-disponible': "L'agent de ce PC est trop ancien pour le bureau à distance. Mets-le à jour.",
   'fermée': 'Connexion fermée.',
+  'coupée-sur-le-pc': 'La personne devant le PC a mis fin à la session.',
+  'expulsée': 'La personne devant le PC t’a déconnecté. Tu pourras te reconnecter dans quelques minutes.',
 };
 
 let live = null;
@@ -210,6 +212,7 @@ function onChannelMessage(e) {
     return;
   }
   if (m.t === 'stats') agentStats = m;
+  else if (m.t === 'perm') onPermissions(m);
   else if (m.t === 'clip') {
     navigator.clipboard.writeText(m.text || '')
       .then(() => toast(m.text ? 'Presse-papiers du PC copié ici.' : 'Le presse-papiers du PC est vide (ou ne contient pas de texte).', 'ok'))
@@ -218,6 +221,28 @@ function onChannelMessage(e) {
     toast(m.ok ? 'Ctrl + Alt + Suppr envoyé.' : "Ctrl + Alt + Suppr demande le service MySleep (installateur, option « écran de connexion »).", m.ok ? 'ok' : 'error');
   } else if (m.t === 'file-saved') {
     fileDone(m);
+  }
+}
+
+/* ---------- Autorisations données par la personne devant le PC ---------- */
+const perm = { mouse: true, keyboard: true };
+function onPermissions(m) {
+  const changes = [];
+  if (m.mouse !== perm.mouse) changes.push(m.mouse ? 'Souris rendue' : 'Souris coupée');
+  if (m.keyboard !== perm.keyboard) changes.push(m.keyboard ? 'clavier rendu' : 'clavier coupé');
+  perm.mouse = m.mouse !== false;
+  perm.keyboard = m.keyboard !== false;
+  document.body.classList.toggle('no-mouse', !perm.mouse);
+  document.body.classList.toggle('no-keyboard', !perm.keyboard);
+  const badge = $('#perm-badge');
+  if (badge) {
+    const off = [!perm.mouse && 'souris', !perm.keyboard && 'clavier'].filter(Boolean);
+    badge.hidden = off.length === 0;
+    badge.textContent = off.length ? `Le PC a coupé : ${off.join(' + ')}` : '';
+  }
+  if (changes.length) {
+    const txt = changes.join(', ');
+    toast(`${txt[0].toUpperCase()}${txt.slice(1)} par la personne devant le PC.`, perm.mouse && perm.keyboard ? 'ok' : 'error');
   }
 }
 

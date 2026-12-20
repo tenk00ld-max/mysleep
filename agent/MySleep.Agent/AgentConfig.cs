@@ -11,6 +11,9 @@ namespace MySleep.Agent;
 internal sealed class AgentConfig
 {
     public string ServerUrl { get; set; } = "";
+
+    /// <summary>Site proposé par défaut dans la fenêtre de liaison (modifiable).</summary>
+    public const string DefaultServer = "https://mysleep.onrender.com";
     public string? AgentId { get; set; }
     public string? ProtectedToken { get; set; }
     public string? Account { get; set; }

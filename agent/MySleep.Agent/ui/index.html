@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Page locale de l'agent : rien n'est chargé depuis Internet. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>MySleep Agent</title>
+  <link rel="stylesheet" href="agent.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"></div>
+
+  <header class="top">
+    <span class="logo" data-moon="28" aria-hidden="true"></span>
+    <span class="brand">MySleep</span>
+    <span class="chip" id="version">Agent</span>
+  </header>
+
+  <!-- ===== Liaison (PC pas encore relié) ===== -->
+  <main id="view-pair" class="view" hidden>
+    <section class="hero hero--pair">
+      <span class="hero-moon" data-moon="72" aria-hidden="true"></span>
+      <h1>Relier ce PC</h1>
+      <p class="muted">Sur le site, ouvre <b>Mes PC</b> puis <b>Relier un PC</b>. Recopie ici le code affiché.</p>
+    </section>
+
+    <form id="pair-form" class="panel form" novalidate autocomplete="off">
+      <label class="field">
+        <span class="field-label">Code de liaison</span>
+        <span class="code" id="code-boxes">
+          <input id="code" class="code-input" inputmode="text" maxlength="9" spellcheck="false" aria-describedby="code-hint" required>
+          <span class="code-cells" aria-hidden="true"></span>
+        </span>
+        <span class="hint" id="code-hint">8 caractères, par exemple ABCD-2345.</span>
+      </label>
+      <label class="field">
+        <span class="field-label">Nom de ce PC sur le site</span>
+        <input id="name" class="input" maxlength="40" spellcheck="false">
+      </label>
+      <details class="more">
+        <summary>Adresse du site</summary>
+        <input id="server" class="input" spellcheck="false" inputmode="url">
+      </details>
+      <p class="error" id="pair-error" role="alert" hidden></p>
+      <button class="btn btn--primary" id="pair-submit" type="submit"><span>Relier ce PC</span></button>
+    </form>
+  </main>
+
+  <!-- ===== PC relié ===== -->
+  <main id="view-main" class="view" hidden>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="pc" aria-selected="true">Ce PC</button>
+      <button class="tab" role="tab" data-tab="session" aria-selected="false">Session<span class="tab-dot" id="tab-dot" hidden></span></button>
+      <button class="tab" role="tab" data-tab="settings" aria-selected="false">Réglages</button>
+    </nav>
+
+    <!-- Ce PC -->
+    <section class="pane" data-pane="pc">
+      <div class="hero">
+        <span class="hero-moon" data-moon="72" aria-hidden="true"></span>
+        <span class="ring" id="ring" data-level="off" aria-hidden="true"></span>
+        <p class="status" id="status-text">Connexion…</p>
+        <p class="muted small" id="status-sub"></p>
+      </div>
+
+      <article class="panel card">
+        <div class="avatar" id="avatar" aria-hidden="true">?</div>
+        <div class="card-body">
+          <p class="card-title" id="account">—</p>
+          <p class="muted small" id="server-name">—</p>
+        </div>
+        <button class="btn btn--ghost" data-cmd="open-site">Ouvrir le site</button>
+      </article>
+
+      <article class="panel card">
+        <div class="avatar avatar--pc" aria-hidden="true"><span class="pc-icon"></span></div>
+        <div class="card-body">
+          <p class="card-title" id="machine">—</p>
+          <p class="muted small" id="machine-sub">Windows</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Session -->
+    <section class="pane" data-pane="session" hidden>
+      <div class="empty" id="session-empty">
+        <span class="hero-moon hero-moon--sleep" data-moon="64" aria-hidden="true"></span>
+        <p class="card-title">Personne n'est connecté</p>
+        <p class="muted small" id="session-empty-sub">Quand quelqu'un ouvre ce PC depuis le site, tu le verras ici et tu pourras tout couper.</p>
+        <p class="blocked" id="blocked" hidden>
+          <span id="blocked-text"></span>
+          <button class="btn btn--ghost btn--small" data-cmd="unblock">Lever le blocage</button>
+        </p>
+      </div>
+
+      <div id="session-live" hidden>
+        <article class="panel card card--live">
+          <div class="avatar avatar--live" id="viewer-avatar" aria-hidden="true">?</div>
+          <div class="card-body">
+            <p class="card-title" id="viewer">—</p>
+            <p class="muted small">Connecté depuis <span id="since">0:00</span></p>
+          </div>
+          <span class="live-dot" aria-hidden="true"></span>
+        </article>
+
+        <p class="section-title">Ce que cette personne peut faire</p>
+        <div class="panel perms">
+          <label class="perm">
+            <span class="perm-icon perm-icon--mouse" aria-hidden="true"></span>
+            <span class="perm-text"><b>Souris</b><span class="muted small" data-state="mouse">Autorisée</span></span>
+            <input type="checkbox" class="switch" id="perm-mouse" checked>
+          </label>
+          <label class="perm">
+            <span class="perm-icon perm-icon--keys" aria-hidden="true"></span>
+            <span class="perm-text"><b>Clavier</b><span class="muted small" data-state="keyboard">Autorisé</span></span>
+            <input type="checkbox" class="switch" id="perm-keyboard" checked>
+          </label>
+          <label class="perm perm--off" title="La manette n'est pas encore transmise par MySleep.">
+            <span class="perm-icon perm-icon--pad" aria-hidden="true"></span>
+            <span class="perm-text"><b>Manette</b><span class="muted small">Pas encore transmise par MySleep</span></span>
+            <input type="checkbox" class="switch" disabled>
+          </label>
+        </div>
+        <p class="muted small note">Couper la souris ou le clavier laisse la personne voir l'écran, sans rien pouvoir toucher.</p>
+
+        <div class="actions">
+          <button class="btn btn--danger hold" data-cmd="kick" id="kick">
+            <span class="hold-fill" aria-hidden="true"></span>
+            <span>Expulser <small>(maintenir)</small></span>
+          </button>
+          <button class="btn btn--ghost" data-cmd="end-session">Terminer la session</button>
+        </div>
+        <p class="muted small note">Expulser coupe tout de suite et bloque les nouvelles connexions pendant 10 minutes.</p>
+      </div>
+    </section>
+
+    <!-- Réglages -->
+    <section class="pane" data-pane="settings" hidden>
+      <div class="panel perms">
+        <label class="perm">
+          <span class="perm-text"><b>Accepter les connexions à distance</b><span class="muted small">Si tu décoches, personne ne peut ouvrir ce PC depuis le site.</span></span>
+          <input type="checkbox" class="switch" id="set-accept">
+        </label>
+        <label class="perm">
+          <span class="perm-text"><b>Lancer au démarrage de Windows</b><span class="muted small">Le PC apparaît en ligne dès que tu l'allumes.</span></span>
+          <input type="checkbox" class="switch" id="set-autostart">
+        </label>
+        <label class="perm" id="row-service" hidden>
+          <span class="perm-text"><b>Écran de connexion et Ctrl+Alt+Suppr</b><span class="muted small">Utilise le service MySleep (Windows demande une confirmation).</span></span>
+          <input type="checkbox" class="switch" id="set-service">
+        </label>
+      </div>
+      <div class="actions actions--row">
+        <button class="btn btn--ghost" data-cmd="open-log">Ouvrir le journal</button>
+        <button class="btn btn--ghost btn--danger-text" data-cmd="unpair">Délier ce PC</button>
+      </div>
+      <p class="muted small note center" id="about"></p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="agent.js"></script>
+</body>
+</html>

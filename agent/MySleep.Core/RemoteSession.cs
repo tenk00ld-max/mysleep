@@ -30,6 +30,7 @@ public sealed class RemoteSession : IDisposable
     private RTCDataChannel? _channel;
     private RTCDataChannel? _fast; // souris : sans renvoi ni ordre, la position la plus récente suffit
     private RtpVideoSender? _videoSender;
+    private readonly HostControls _controls;
     private int _lastMoveSeq = -1;
     private IScreenSource? _screen;
     private IAudioSource? _audio;
@@ -44,8 +45,10 @@ public sealed class RemoteSession : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     public RemoteSession(string id, string viewer, string profile, SessionLimits limits, List<RTCIceServer> iceServers,
-        ISessionServices services, Action<object> signal, Action<RemoteSession, string> ended)
+        ISessionServices services, Action<object> signal, Action<RemoteSession, string> ended, HostControls? controls = null)
     {
+        _controls = controls ?? new HostControls();
+        _controls.Changed += OnControlsChanged;
         Id = id;
         Viewer = viewer;
         _services = services;
@@ -90,7 +93,7 @@ public sealed class RemoteSession : IDisposable
     {
         _channel = await _pc.createDataChannel("mysleep", null);
         _channel.onmessage += OnChannelMessage;
-        _channel.onopen += () => SendStats();
+        _channel.onopen += () => { SendStats(); SendPermissions(); };
         // Second canal pour les mouvements de souris et la mesure du délai : un paquet perdu n'y bloque
         // jamais les suivants (sur le canal fiable, une seule perte retient tout pendant le renvoi).
         _fast = await _pc.createDataChannel("mysleep-fast", new RTCDataChannelInit { ordered = false, maxRetransmits = 0 });
@@ -423,6 +426,9 @@ public sealed class RemoteSession : IDisposable
             var m = doc.RootElement;
             var t = m.GetProperty("t").GetString();
             var input = _services.Input;
+            // La personne devant le PC a coupé la souris ou le clavier : on ignore ces commandes.
+            if (!_controls.Mouse && t is "mm" or "mr" or "md" or "mu" or "wh") return;
+            if (!_controls.Keyboard && t is "kd" or "ku" or "cad") return;
             if (dc == _fast)
             {
                 // Canal rapide : uniquement souris et mesure du délai. Les messages peuvent arriver dans le
@@ -563,6 +569,18 @@ public sealed class RemoteSession : IDisposable
             CoreLog.Info($"Session {Short}: débit {current} → {target} kb/s (délai +{queue:F0} ms, pertes {loss:P1})");
     }
 
+    private void OnControlsChanged()
+    {
+        if (!_running) return;
+        // Tout ce qui était appuyé est relâché, pour ne rien laisser coincé sur le PC.
+        try { _services.Input.ReleaseAll(); } catch { /* rien */ }
+        SendPermissions();
+        CoreLog.Info($"Session {Short}: souris {(_controls.Mouse ? "autorisée" : "coupée")}, clavier {(_controls.Keyboard ? "autorisé" : "coupé")}");
+    }
+
+    private void SendPermissions() =>
+        Send(new { t = "perm", mouse = _controls.Mouse, keyboard = _controls.Keyboard, gamepad = false });
+
     private void Send(object message)
     {
         var dc = _channel;
@@ -582,6 +600,7 @@ public sealed class RemoteSession : IDisposable
         }
         var wasRunning = _running;
         _running = false;
+        _controls.Changed -= OnControlsChanged;
         try { _services.Input.ReleaseAll(); } catch { /* rien */ }
         try
         {

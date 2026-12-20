@@ -22,11 +22,13 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     private readonly NotifyIcon _tray = new();
     private readonly ContextMenuStrip _menu = new();
     private readonly ToolStripMenuItem _status = new() { Enabled = false };
-    private readonly ToolStripMenuItem _open = new("Ouvrir MySleep");
+    private readonly ToolStripMenuItem _window = new("Ouvrir MySleep Agent") { Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold) };
+    private readonly ToolStripMenuItem _open = new("Ouvrir le site MySleep");
     private readonly ToolStripMenuItem _pair = new("Relier ce PC…");
     private readonly ToolStripMenuItem _unpair = new("Délier ce PC");
     private readonly ToolStripMenuItem _accept = new("Accepter les connexions à distance") { CheckOnClick = true, Checked = true };
-    private readonly ToolStripMenuItem _disconnect = new("Couper la session à distance") { Visible = false };
+    private readonly ToolStripMenuItem _disconnect = new("Terminer la session à distance") { Visible = false };
+    private readonly ToolStripMenuItem _kick = new("Expulser (bloque 10 minutes)") { Visible = false };
     private readonly ToolStripMenuItem _serviceMode = new("Écran de connexion et Ctrl+Alt+Suppr…") { Visible = false };
     private readonly ToolStripMenuItem _autostart = new("Lancer au démarrage de Windows") { CheckOnClick = true };
     private readonly ToolStripMenuItem _log = new("Ouvrir le journal");
@@ -38,7 +40,12 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     private readonly SessionHost _sessions;
     private readonly WinServices _services;
     private readonly WakeHandler _wakeHandler;
-    private SessionBanner? _banner;
+    private SessionPanel? _banner;
+    private AgentWindow? _agentWindow;
+    private string? _viewer;
+    private DateTime _sessionSince;
+    private string _statusText = "";
+    private string _statusLevel = "off";
     private CancellationTokenSource _wake = new();
     private bool _infoSent;
     private TimeSpan _interval = TimeSpan.FromSeconds(30);
@@ -55,22 +62,27 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         };
         _live = new LiveChannel(this, $"MySleepAgent/{AgentInfo.Version}");
         _services = new WinServices(systemMode: false, notify: msg => OnUi(() => _tray.ShowBalloonTip(5000, "MySleep", msg, ToolTipIcon.Info)));
-        _sessions = new SessionHost(_services, msg => _live.SendAsync(msg));
+        _sessions = new SessionHost(_services, msg => _live.SendAsync(msg))
+        {
+            BlockFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySleep", "blocage.txt"),
+        };
         _sessions.ActiveChanged += viewer => OnUi(() => ShowSession(viewer));
+        _sessions.Controls.Changed += () => OnUi(PushState);
         _live.Sessions = _sessions;
         _wakeHandler = new WakeHandler(msg => _live.SendAsync(msg), OnUi);
 
         _menu.Items.AddRange([
             _status,
             new ToolStripSeparator(),
-            _open, _pair, _unpair,
+            _window, _open, _pair, _unpair,
             new ToolStripSeparator(),
-            _disconnect, _accept, _serviceMode,
+            _disconnect, _kick, _accept, _serviceMode,
             new ToolStripSeparator(),
             _autostart, _log,
             new ToolStripSeparator(),
             _quit,
         ]);
+        _window.Click += (_, _) => ShowMainWindow();
         _open.Click += (_, _) => OpenSite();
         _pair.Click += (_, _) => ShowPairForm();
         _unpair.Click += (_, _) => Unpair();
@@ -80,8 +92,10 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             _sessions.AcceptConnections = _accept.Checked;
             if (!_accept.Checked) _sessions.StopAll("refusée-sur-le-pc");
             Log.Info(_accept.Checked ? "Connexions à distance autorisées" : "Connexions à distance refusées depuis le menu");
+            PushState();
         };
         _disconnect.Click += (_, _) => _sessions.StopAll("coupée-sur-le-pc");
+        _kick.Click += (_, _) => _sessions.Kick();
         _serviceMode.Click += (_, _) => ToggleServiceMode();
         _log.Click += (_, _) => OpenPath(File.Exists(Log.CurrentFile) ? Log.CurrentFile : Log.Folder);
         _quit.Click += (_, _) => ExitThread();
@@ -92,7 +106,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
-            if (_config.IsPaired) OpenSite(); else ShowPairForm();
+            ShowMainWindow();
         };
         _tray.BalloonTipClicked += (_, _) => { if (!_config.IsPaired) ShowPairForm(); };
 
@@ -213,13 +227,17 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         _banner?.Close();
         _banner = null;
         _disconnect.Visible = viewer is not null;
+        _kick.Visible = viewer is not null;
+        _viewer = viewer;
+        _sessionSince = DateTime.UtcNow;
         if (viewer is null)
         {
             SetStatus($"En ligne (temps réel) · relié à {_config.Account}", PixelIcon.Menthe);
             return;
         }
         SetStatus($"Session à distance : {viewer}", PixelIcon.Or);
-        _banner = new SessionBanner(viewer, () => _sessions.StopAll("coupée-sur-le-pc"));
+        // Panneau sur l'écran : couper souris/clavier, expulser, terminer (voir SessionPanel).
+        _banner = new SessionPanel(viewer, _sessions.Controls, () => _sessions.Kick(), () => _sessions.StopAll("coupée-sur-le-pc"));
         _banner.Show();
     }
 
@@ -285,6 +303,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
 
     private void ShowPairForm()
     {
+        if (AgentWindow.IsAvailable()) { ShowMainWindow(); return; }
         if (_pairForm is { IsDisposed: false })
         {
             _pairForm.Activate();
@@ -389,6 +408,9 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     private void SetStatus(string text, Color dot)
     {
         _status.Text = text;
+        _statusText = text.Split(" · ")[0];
+        _statusLevel = dot == PixelIcon.Menthe ? "ok" : dot == PixelIcon.Or ? "busy" : dot == PixelIcon.Rose ? "warn" : "off";
+        PushState();
         // L'infobulle Windows est limitée à 63 caractères.
         var tip = $"MySleep · {text}";
         _tray.Text = tip.Length > 63 ? tip[..62] + "…" : tip;
@@ -399,6 +421,122 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     }
 
     private void OnUi(Action action) => _ui.Post(_ => action(), null);
+
+    // ---------- Fenêtre de l'agent (WebView2) ----------
+
+    private void ShowMainWindow()
+    {
+        if (!AgentWindow.IsAvailable())
+        {
+            // Moteur WebView2 absent : ancienne fenêtre de liaison, ou le site.
+            Log.Warn("WebView2 absent : fenêtre simple");
+            if (_config.IsPaired) OpenSite(); else ShowLegacyPairForm();
+            return;
+        }
+        if (_agentWindow is { IsDisposed: false })
+        {
+            if (_agentWindow.WindowState == FormWindowState.Minimized) _agentWindow.WindowState = FormWindowState.Normal;
+            _agentWindow.Activate();
+            return;
+        }
+        _agentWindow = new AgentWindow(msg => OnUi(() => OnUiCommand(msg)));
+        _agentWindow.FormClosed += (_, _) => _agentWindow = null;
+        _agentWindow.Show();
+        _agentWindow.Activate();
+    }
+
+    private void ShowLegacyPairForm()
+    {
+        if (_pairForm is { IsDisposed: false }) { _pairForm.Activate(); return; }
+        _pairForm = new PairForm(_config, PairAsync);
+        _pairForm.FormClosed += (_, _) => _pairForm = null;
+        _pairForm.Show();
+        _pairForm.Activate();
+    }
+
+    /// <summary>État affiché par la fenêtre. Ne contient aucun secret (pas de jeton).</summary>
+    private object BuildState()
+    {
+        var blocked = _sessions.BlockedUntil;
+        return new
+        {
+            version = AgentInfo.Version,
+            paired = _config.IsPaired,
+            account = _config.Account,
+            server = string.IsNullOrEmpty(_config.ServerUrl) ? AgentConfig.DefaultServer : _config.ServerUrl,
+            machineName = _config.MachineName,
+            os = AgentInfo.OsDescription,
+            statusText = _statusText,
+            statusLevel = _statusLevel,
+            live = _live.Connected,
+            accept = _accept.Checked,
+            autostart = Autostart.IsEnabled,
+            serviceInstalled = Service.MySleepService.IsInstalled() && _config.IsPaired,
+            serviceActive = Service.MySleepService.Manages(),
+            blockedUntil = blocked is { } b ? new DateTimeOffset(b).ToUnixTimeMilliseconds() : (long?)null,
+            session = _viewer is null ? null : new
+            {
+                viewer = _viewer,
+                since = new DateTimeOffset(_sessionSince).ToUnixTimeMilliseconds(),
+                mouse = _sessions.Controls.Mouse,
+                keyboard = _sessions.Controls.Keyboard,
+            },
+        };
+    }
+
+    private void PushState()
+    {
+        if (_agentWindow is { IsDisposed: false } w) w.Post(new { type = "state", state = BuildState() });
+    }
+
+    /// <summary>Commandes de la fenêtre : liste fermée, tout le reste est ignoré.</summary>
+    private async void OnUiCommand(JsonElement m)
+    {
+        var cmd = m.TryGetProperty("cmd", out var c) ? c.GetString() : null;
+        bool Flag(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        bool Has(string name) => m.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        string Str(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        switch (cmd)
+        {
+            case "ready": PushState(); break;
+            case "pair":
+            {
+                var serverInput = Str("server");
+                if (string.IsNullOrWhiteSpace(serverInput) || serverInput.Trim() == "https://") serverInput = AgentConfig.DefaultServer;
+                string? error = null;
+                if (!AgentConfig.TryNormalizeServer(serverInput, out var server, out var problem)) error = problem;
+                var code = new string(Str("code").Where(char.IsLetterOrDigit).ToArray());
+                if (error is null && code.Length != 8) error = "Le code fait 8 caractères, par exemple ABCD-2345.";
+                if (error is null)
+                {
+                    var name = Str("name").Trim();
+                    if (name.Length == 0) name = Environment.MachineName;
+                    if (name.Length > 40) name = name[..40];
+                    error = await PairAsync(server, code, name);
+                }
+                _agentWindow?.Post(new { type = "pair-result", error });
+                PushState();
+                break;
+            }
+            case "open-site": OpenSite(); break;
+            case "open-log": OpenPath(File.Exists(Log.CurrentFile) ? Log.CurrentFile : Log.Folder); break;
+            case "unpair": Unpair(); PushState(); break;
+            case "set-accept": if (Has("value")) _accept.Checked = Flag("value"); break;
+            case "set-autostart": if (Has("value")) { SafeAutostart(Flag("value")); PushState(); } break;
+            case "set-service":
+                if (Has("value") && Flag("value") != Service.MySleepService.Manages()) ToggleServiceMode();
+                PushState();
+                break;
+            case "perm":
+                if (_viewer is null) break;
+                if (Has("mouse")) _sessions.Controls.Mouse = Flag("mouse");
+                if (Has("keyboard")) _sessions.Controls.Keyboard = Flag("keyboard");
+                break;
+            case "kick": _sessions.Kick(); PushState(); break;
+            case "end-session": _sessions.StopAll("coupée-sur-le-pc"); break;
+            case "unblock": _sessions.Unblock(); PushState(); break;
+        }
+    }
 
     private void OpenSite()
     {

@@ -32,6 +32,13 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <!-- Mode service Windows (écran de connexion, UAC, Ctrl+Alt+Suppr) -->
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <!-- Fenêtre de l'agent : page locale affichée par le moteur d'Edge (présent sur Windows 10 et 11) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Page de la fenêtre (HTML/CSS/JS + polices libres OFL), rangée dans l'exe et extraite au lancement -->
+    <EmbeddedResource Include="ui\**\*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

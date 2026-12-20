@@ -32,10 +32,14 @@ internal static class SystemHelper
         WinProcess.WTSQueryUserToken(WinProcess.WTSGetActiveConsoleSessionId(), out var userToken);
 
         var ui = new WindowsFormsSynchronizationContext();
-        SessionBanner? banner = null;
+        SessionPanel? banner = null;
         SessionHost? host = null;
         var services = new WinServices(systemMode: true, notify: msg => Log.Info(msg), userToken);
-        host = new SessionHost(services, Send);
+        host = new SessionHost(services, Send)
+        {
+            // Le blocage après une expulsion survit à l'arrêt de l'assistant (relancé à chaque session).
+            BlockFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MySleep", "blocage.txt"),
+        };
         host.ActiveChanged += viewer => ui.Post(_ =>
         {
             banner?.Close();
@@ -48,7 +52,7 @@ internal static class SystemHelper
             }
             try
             {
-                banner = new SessionBanner(viewer, () => host.StopAll("coupée-sur-le-pc"));
+                banner = new SessionPanel(viewer, host.Controls, () => host.Kick(), () => host.StopAll("coupée-sur-le-pc"));
                 banner.Show();
             }
             catch (Exception ex) { Log.Warn($"Bandeau impossible : {ex.Message}"); }

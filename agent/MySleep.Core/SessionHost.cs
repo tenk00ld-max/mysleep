@@ -23,6 +23,58 @@ public sealed class SessionHost(ISessionServices services, Func<object, Task> se
     public bool AcceptConnections { get; set; } = true;
 
     public bool Busy => _current is not null;
+
+    /// <summary>Souris et clavier autorisés par la personne devant le PC (bandeau de session).</summary>
+    public HostControls Controls { get; } = new();
+
+    private DateTime _kickedUntil = DateTime.MinValue;
+
+    /// <summary>
+    /// Fichier où garder la fin du blocage après une expulsion, pour qu'il survive à un redémarrage de
+    /// l'agent ou de l'assistant du service (null = en mémoire seulement).
+    /// </summary>
+    public string? BlockFile { get; init; }
+
+    private DateTime KickedUntil
+    {
+        get
+        {
+            if (_kickedUntil == DateTime.MinValue && BlockFile is not null && File.Exists(BlockFile))
+            {
+                try
+                {
+                    if (long.TryParse(File.ReadAllText(BlockFile).Trim(), out var ticks)) _kickedUntil = new DateTime(ticks, DateTimeKind.Utc);
+                }
+                catch { /* illisible : pas de blocage */ }
+            }
+            return _kickedUntil;
+        }
+        set
+        {
+            _kickedUntil = value;
+            if (BlockFile is null) return;
+            try
+            {
+                if (value <= DateTime.UtcNow) File.Delete(BlockFile);
+                else { Directory.CreateDirectory(Path.GetDirectoryName(BlockFile)!); File.WriteAllText(BlockFile, value.Ticks.ToString()); }
+            }
+            catch (Exception ex) { CoreLog.Warn($"Blocage non enregistré : {ex.Message}"); }
+        }
+    }
+
+    /// <summary>
+    /// Expulse la personne connectée et refuse toute nouvelle connexion pendant <paramref name="minutes"/> minutes
+    /// (sinon elle pourrait revenir aussitôt). Le menu de l'agent permet de lever le blocage.
+    /// </summary>
+    public void Kick(int minutes = 10)
+    {
+        KickedUntil = DateTime.UtcNow.AddMinutes(minutes);
+        CoreLog.Info($"Personne expulsée : connexions bloquées {minutes} min");
+        StopAll("expulsée");
+    }
+
+    public DateTime? BlockedUntil => DateTime.UtcNow < KickedUntil ? KickedUntil : null;
+    public void Unblock() => KickedUntil = DateTime.MinValue.AddTicks(1);
     /// <summary>Nom de la personne connectée quand une session commence, null quand elle se termine.</summary>
     public event Action<string?>? ActiveChanged;
 
@@ -58,6 +110,11 @@ public sealed class SessionHost(ISessionServices services, Func<object, Task> se
             await send(new { type = "session-ended", sessionId = id, reason = "refusée-sur-le-pc" });
             return;
         }
+        if (DateTime.UtcNow < KickedUntil)
+        {
+            await send(new { type = "session-ended", sessionId = id, reason = "expulsée" });
+            return;
+        }
         RemoteSession? previous;
         lock (_gate) previous = _current;
         previous?.Stop("remplacée");
@@ -70,8 +127,9 @@ public sealed class SessionHost(ISessionServices services, Func<object, Task> se
         var viewer = msg.TryGetProperty("viewer", out var v) ? v.GetString() ?? "Quelqu'un" : "Quelqu'un";
         var profile = msg.TryGetProperty("profile", out var p) ? p.GetString() : null;
 
+        Controls.Reset();
         var session = new RemoteSession(id, viewer, profile ?? "equilibre", limits, ParseIceServers(msg), services,
-            signal => _ = send(signal), OnEnded);
+            signal => _ = send(signal), OnEnded, Controls);
         lock (_gate) _current = session;
         ActiveChanged?.Invoke(viewer);
         CoreLog.Info($"Nouvelle session demandée par {viewer}");
