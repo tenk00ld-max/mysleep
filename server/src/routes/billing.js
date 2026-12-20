@@ -66,7 +66,8 @@ billing.post('/api/billing/checkout', requireAuth, async (req, res) => {
     line_items: { 0: { price: process.env[offer.priceEnv], quantity: 1 } },
     allow_promotion_codes: true,
     subscription_data: { metadata: { userId: user.id, offer: offer.id } },
-    success_url: `${config.publicUrl}/app/profile.html?premium=merci#abonnement`,
+    // {CHECKOUT_SESSION_ID} est remplacé par Stripe : au retour, MySleep vérifie le paiement lui-même.
+    success_url: `${config.publicUrl}/app/profile.html?premium=merci&session_id={CHECKOUT_SESSION_ID}#abonnement`,
     cancel_url: `${config.publicUrl}/premium.html?annule=1`,
   });
   res.json({ url: session.url });
@@ -95,6 +96,52 @@ billing.post('/api/billing/resume', requireAuth, async (req, res) => {
   const updated = await stripe(`subscriptions/${sub.id}`, { cancel_at: '', cancel_at_period_end: false });
   applySubscription(user, updated);
   res.json({ plan: planOf(user) });
+});
+
+// --- Vérifier un paiement directement auprès de Stripe ---
+// Ne dépend pas du webhook : sert au retour du paiement, et au bouton « Vérifier mon paiement »
+// si le webhook n'est pas (ou mal) configuré. Seuls les abonnements créés par CE compte
+// MySleep (metadata.userId) sont pris en compte.
+const ACTIVE = ['active', 'trialing', 'past_due'];
+
+async function findSubscriptionFor(user, sessionId) {
+  if (typeof sessionId === 'string' && /^cs_[A-Za-z0-9_]{10,200}$/.test(sessionId)) {
+    const cs = await stripe(`checkout/sessions/${sessionId}`, null, 'GET');
+    if (cs.client_reference_id !== user.id) return null; // paiement d'un autre compte
+    if (cs.status !== 'complete' || !cs.subscription) return null;
+    const subId = typeof cs.subscription === 'string' ? cs.subscription : cs.subscription.id;
+    return stripe(`subscriptions/${subId}`, null, 'GET');
+  }
+  // Sans numéro de paiement : on cherche les clients Stripe à l'adresse (vérifiée) du compte.
+  const customers = user.stripeCustomerId
+    ? [{ id: user.stripeCustomerId }]
+    : (await stripe(`customers?email=${encodeURIComponent(user.email)}&limit=10`, null, 'GET')).data || [];
+  const found = [];
+  for (const c of customers) {
+    const subs = (await stripe(`subscriptions?customer=${encodeURIComponent(c.id)}&status=all&limit=20`, null, 'GET')).data || [];
+    found.push(...subs.filter((s) => s.metadata?.userId === user.id));
+  }
+  found.sort((a, b) => Number(ACTIVE.includes(b.status)) - Number(ACTIVE.includes(a.status)) || (b.created || 0) - (a.created || 0));
+  return found[0] || null;
+}
+
+billing.post('/api/billing/sync', requireAuth, async (req, res) => {
+  if (!billingEnabled()) return notConfigured(res);
+  const user = findUserById(req.session.userId);
+  if (!user) return res.status(401).json({ error: 'Compte introuvable.' });
+  let sub;
+  try {
+    sub = await findSubscriptionFor(user, req.body?.sessionId);
+  } catch (err) {
+    console.error(`[MySleep] Vérification Stripe impossible : ${err.message}`);
+    return res.status(502).json({ error: 'Stripe ne répond pas. Réessaie dans un instant.' });
+  }
+  if (!sub) return res.json({ found: false, plan: planOf(user) });
+  if (sub.id !== user.subscription?.id || sub.status !== user.subscription?.status) {
+    console.log(`[MySleep] Abonnement ${sub.id} (${sub.status}) rattaché à ${user.username} par vérification directe.`);
+  }
+  applySubscription(user, sub);
+  res.json({ found: true, plan: planOf(user) });
 });
 
 // --- Factures et moyen de paiement (portail Stripe) ---
@@ -147,11 +194,21 @@ export function verifyStripeSignature(rawBody, header, secret, toleranceSec = 30
 /** À monter AVANT express.json() : Stripe signe le corps brut. */
 export async function stripeWebhook(req, res) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret) return res.status(503).end();
+  if (!secret) {
+    console.error('[MySleep] Webhook Stripe reçu mais STRIPE_WEBHOOK_SECRET est vide : ajoute-le dans les variables du serveur.');
+    return res.status(503).end();
+  }
   const raw = req.body instanceof Buffer ? req.body.toString('utf8') : '';
-  if (!verifyStripeSignature(raw, req.headers['stripe-signature'], secret)) return res.status(400).send('Signature invalide');
+  if (!verifyStripeSignature(raw, req.headers['stripe-signature'], secret)) {
+    console.error('[MySleep] Webhook Stripe refusé : signature invalide. STRIPE_WEBHOOK_SECRET ne correspond pas au « secret de signature » du webhook (whsec_…), ou ce n\'est pas le bon mode (test / réel).');
+    return res.status(400).send('Signature invalide');
+  }
   const event = JSON.parse(raw);
   const obj = event.data?.object || {};
+  if (!event.data?.object) {
+    console.error(`[MySleep] Webhook Stripe « ${event.type} » sans contenu : choisis le format « Instantané » (snapshot), pas « Léger » (thin).`);
+    return res.json({ received: true });
+  }
   try {
     if (event.type === 'checkout.session.completed' && obj.mode === 'subscription') {
       const user = findUserById(obj.client_reference_id);
@@ -159,6 +216,7 @@ export async function stripeWebhook(req, res) {
         user.stripeCustomerId = obj.customer;
         const sub = await stripe(`subscriptions/${obj.subscription}`, null, 'GET');
         applySubscription(user, sub);
+        console.log(`[MySleep] Paiement confirmé par Stripe (webhook) pour ${user.username}.`);
       }
     } else if (event.type.startsWith('customer.subscription.')) {
       const user = findUserById(obj.metadata?.userId) || db.users.find((u) => u.stripeCustomerId === obj.customer);

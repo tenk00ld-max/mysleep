@@ -231,6 +231,7 @@ function renderPlan() {
   const hasSub = premium && !plan.granted && plan.offer;
   $('#plan-upgrade').hidden = premium;
   $('#plan-portal').hidden = !hasSub;
+  $('#plan-sync').hidden = premium;
   $('#plan-resume').hidden = !(hasSub && plan.cancelAt);
   $('#plan-cancel').hidden = !(hasSub && !plan.cancelAt);
   const hint = $('#plan-cancel-hint');
@@ -249,13 +250,16 @@ async function refreshUser() {
 
 /** Retour du paiement : Stripe prévient le serveur, cela peut prendre quelques secondes. */
 async function welcomeBack() {
+  const sessionId = new URLSearchParams(location.search).get('session_id');
   history.replaceState(null, '', `${location.pathname}#abonnement`);
   if (isPremium()) { toast('Bienvenue dans Premium ! Merci de soutenir MySleep.', 'ok'); return; }
   toast('Paiement reçu, activation de Premium…');
   for (let i = 0; i < 8; i++) {
-    await new Promise((r) => setTimeout(r, 2500));
+    // On demande directement à Stripe (ne dépend pas du webhook), puis on relit le compte.
+    if (sessionId && i < 4) await post('/api/billing/sync', { sessionId }).catch(() => {});
     await refreshUser().catch(() => {});
     if (isPremium()) { toast('Bienvenue dans Premium ! Merci de soutenir MySleep.', 'ok'); return; }
+    await new Promise((r) => setTimeout(r, 2500));
   }
   toast("Premium n'est pas encore actif. Recharge la page dans une minute ; si rien ne change, contacte le propriétaire du site.", 'error');
 }
@@ -459,6 +463,15 @@ async function main() {
     } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); }
   };
   $('#plan-portal').addEventListener('click', billingCall('/api/billing/portal'));
+  $('#plan-sync').addEventListener('click', async (e) => {
+    try {
+      const res = await busy(e.currentTarget, 'Vérification auprès de Stripe…', () => post('/api/billing/sync'));
+      await refreshUser();
+      if (isPremium()) toast('Paiement retrouvé : Premium est actif !', 'ok');
+      else if (res.found) toast(`Abonnement trouvé mais pas actif (état Stripe : ${res.plan.status}).`, 'error');
+      else toast('Aucun abonnement payé avec ce compte n’a été trouvé chez Stripe.', 'error');
+    } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); }
+  });
   $('#plan-resume').addEventListener('click', billingCall('/api/billing/resume'));
   initHold($('#plan-cancel'), async () => {
     try {
