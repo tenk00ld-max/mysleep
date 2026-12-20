@@ -11,7 +11,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>MySleepAgent</AssemblyName>
     <RootNamespace>MySleep.Agent</RootNamespace>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>MySleep Agent</Product>
     <Company>MySleep</Company>

@@ -28,6 +28,9 @@ public sealed class RemoteSession : IDisposable
     private readonly AudioEncoder _audioEncoder = new(includeLinearFormats: false, includeOpus: true);
     private readonly AudioFormat _opus;
     private RTCDataChannel? _channel;
+    private RTCDataChannel? _fast; // souris : sans renvoi ni ordre, la position la plus récente suffit
+    private RtpVideoSender? _videoSender;
+    private int _lastMoveSeq = -1;
     private IScreenSource? _screen;
     private IAudioSource? _audio;
     private Thread? _videoThread;
@@ -55,10 +58,16 @@ public sealed class RemoteSession : IDisposable
 
         // Format VP8 déclaré ici : la liste fournie par VpxVideoEncoder vient d'une ancienne version
         // de SIPSorceryMedia.Abstractions dont l'énumération des codecs a changé (elle annoncerait H263).
-        _pc.addTrack(new MediaStreamTrack(new List<VideoFormat> { new(VideoCodecsEnum.VP8, 96) }, MediaStreamStatusEnum.SendOnly));
+        // + extension « playout-delay » à 0 : Chrome affiche chaque image sans la retenir (voir PlayoutDelayExtension).
+        var vp8 = new VideoFormat(VideoCodecsEnum.VP8, 96);
+        _pc.addTrack(new MediaStreamTrack(SDPMediaTypesEnum.video, false,
+            new List<SDPAudioVideoMediaFormat> { new(vp8) }, MediaStreamStatusEnum.SendOnly,
+            headerExtensions: new Dictionary<int, RTPHeaderExtension> { [6] = new PlayoutDelayExtension(6) }));
 
         _opus = _audioEncoder.SupportedFormats.First(f => f.Codec == AudioCodecsEnum.OPUS);
         _pc.addTrack(new MediaStreamTrack(new List<AudioFormat> { _opus }, MediaStreamStatusEnum.SendOnly));
+
+        _pc.OnReceiveReport += OnRtcpReport;
 
         _pc.onicecandidate += c =>
         {
@@ -82,6 +91,10 @@ public sealed class RemoteSession : IDisposable
         _channel = await _pc.createDataChannel("mysleep", null);
         _channel.onmessage += OnChannelMessage;
         _channel.onopen += () => SendStats();
+        // Second canal pour les mouvements de souris et la mesure du délai : un paquet perdu n'y bloque
+        // jamais les suivants (sur le canal fiable, une seule perte retient tout pendant le renvoi).
+        _fast = await _pc.createDataChannel("mysleep-fast", new RTCDataChannelInit { ordered = false, maxRetransmits = 0 });
+        _fast.onmessage += OnChannelMessage;
         var offer = _pc.createOffer(null);
         await _pc.setLocalDescription(offer);
         _signal(new { type = "rtc-offer", sessionId = Id, sdp = offer.sdp });
@@ -139,6 +152,12 @@ public sealed class RemoteSession : IDisposable
             Stop("capture-impossible");
             return;
         }
+        // Débit de départ prudent : on ne connaît pas encore la liaison. Il monte en quelques secondes
+        // tant que le délai reste bas (démarrer trop haut sature la box et tout se met à ramer).
+        var start = EffectiveQuality.Resolve(_profile, _limits, 1920, 1080, 60).Kbps;
+        _netKbps = Math.Min(start, StartKbps) < start ? StartKbps : 0;
+        var videoFormat = _pc.VideoStream?.GetSendingFormat();
+        _videoSender = new RtpVideoSender(_pc, videoFormat?.ID ?? 96);
         _videoThread = new Thread(VideoLoop) { IsBackground = true, Name = "MySleep vidéo", Priority = ThreadPriority.AboveNormal };
         _videoThread.Start();
 
@@ -165,14 +184,18 @@ public sealed class RemoteSession : IDisposable
 
     private void VideoLoop()
     {
-        VpxVideoEncoder? encoder = null;
+        Vp8Encoder? encoder = null;
         byte[]? i420 = null;
         ScreenFrame? last = null;
         long lastSentAt = 0;
         var nextFrameAt = 0.0;
-        var fpsCap = 0; // baisse automatique si le PC n'arrive pas à suivre
+        var fpsCap = 0; // baisse des images/s en dernier recours, si le PC n'arrive pas à suivre même au plus rapide
         var slowSeconds = 0;
+        var encAvg = 0.0;
+        long lastSpeedCheck = 0;
+        long lastTs = -1;
         var screen = _screen!;
+        var sender = _videoSender!;
 
         while (_running)
         {
@@ -184,11 +207,26 @@ public sealed class RemoteSession : IDisposable
                     var q = EffectiveQuality.Resolve(_profile, _limits, screen.Width, screen.Height, screen.RefreshRate);
                     if (fpsCap > 0) q = q with { Fps = Math.Min(q.Fps, fpsCap) };
                     if (_netKbps > 0) q = q with { Kbps = Math.Min(q.Kbps, _netKbps) };
+                    // Liaison faible : mieux vaut une image 720p fluide qu'une 1080p qui saute des images.
+                    if (q.Height > 720)
+                    {
+                        if (q.Kbps < 1500) _lowRes = true;
+                        else if (q.Kbps > 2300) _lowRes = false;
+                        if (_lowRes) q = q with { Width = (int)(q.Width * 720L / q.Height) & ~1, Height = 720 };
+                    }
                     _quality = q;
-                    encoder?.Dispose();
-                    encoder = new VpxVideoEncoder { TargetKbps = (uint)q.Kbps };
-                    _keyFrame = true;
-                    CoreLog.Info($"Session {Short}: {q.Width}×{q.Height} à {q.Fps} i/s, {q.Kbps} kb/s");
+                    if (encoder is null || encoder.Width != q.Width || encoder.Height != q.Height)
+                    {
+                        encoder?.Dispose();
+                        encoder = new Vp8Encoder(q.Width, q.Height, q.Kbps, q.Fps);
+                        _keyFrame = true;
+                        CoreLog.Info($"Session {Short}: {q.Width}×{q.Height} à {q.Fps} i/s, {q.Kbps} kb/s (VP8 temps réel, vitesse {encoder.Speed}, {Environment.ProcessorCount} cœurs)");
+                    }
+                    else
+                    {
+                        // Même taille d'image : on change juste le débit, sans image complète ni coupure.
+                        encoder.SetBitrate(q.Kbps);
+                    }
                 }
                 var quality = _quality!;
                 var interval = 1000.0 / quality.Fps;
@@ -201,39 +239,53 @@ public sealed class RemoteSession : IDisposable
                 // Écran immobile : on renvoie quand même une image par seconde (rattrape les pertes).
                 if (frame is null)
                 {
-                    if (last is null || _clock.ElapsedMilliseconds - lastSentAt < 1000) { TickStats(); continue; }
+                    if (last is null || (_clock.ElapsedMilliseconds - lastSentAt < 1000 && !_keyFrame)) { TickStats(); continue; }
                     frame = last;
                 }
                 last = frame;
 
                 var t0 = _clock.Elapsed.TotalMilliseconds;
                 i420 = Scaler.ToI420(frame, quality.Width, quality.Height, i420);
-                if (_keyFrame) { encoder.ForceKeyFrame(); _keyFrame = false; }
-                var encoded = encoder.EncodeVideo(quality.Width, quality.Height, i420, VideoPixelFormatsEnum.I420, VideoCodecsEnum.VP8);
+                var wantKey = _keyFrame;
+                _keyFrame = false;
+                var ts = _clock.ElapsedMilliseconds;
+                if (ts <= lastTs) ts = lastTs + 1;
+                var encoded = encoder.Encode(i420, ts, (int)Math.Round(interval), wantKey, out var isKey);
+                lastTs = ts;
                 var spent = _clock.Elapsed.TotalMilliseconds - t0;
+                encAvg = encAvg == 0 ? spent : encAvg * 0.85 + spent * 0.15;
 
                 if (encoded is { Length: > 0 })
                 {
-                    var elapsed = lastSentAt == 0 ? (uint)interval : (uint)Math.Max(1, _clock.ElapsedMilliseconds - lastSentAt);
-                    _pc.SendVideo(elapsed * 90, encoded); // horloge RTP vidéo : 90 000 par seconde
+                    sender.Send(encoded, (uint)(ts * 90)); // horloge RTP vidéo : 90 000 par seconde
                     lastSentAt = _clock.ElapsedMilliseconds;
                     _framesThisSecond++;
                     _bytesThisSecond += encoded.Length;
                     _encodeMsThisSecond += spent;
+                    if (isKey) _keyFramesThisSecond++;
+                }
+                else if (wantKey) _keyFrame = true; // image sautée par le contrôle de débit : on redemande
+
+                // Vitesse d'encodage : on garde de la marge pour ne jamais prendre de retard.
+                if (_clock.ElapsedMilliseconds - lastSpeedCheck >= 500)
+                {
+                    lastSpeedCheck = _clock.ElapsedMilliseconds;
+                    if (encAvg > interval * 0.6) encoder.SetSpeed(encoder.Speed - 2);
+                    else if (encAvg < interval * 0.25 && encoder.Speed < -6) encoder.SetSpeed(encoder.Speed + 1);
                 }
 
-                // Le PC n'arrive pas à tenir la cadence : on baisse les images par seconde (honnête et mesuré).
+                // Même au plus rapide le PC ne suit pas : on baisse les images par seconde (honnête et mesuré).
                 if (_clock.ElapsedMilliseconds - _lastStatsAt >= 1000)
                 {
-                    var avg = _framesThisSecond > 0 ? _encodeMsThisSecond / _framesThisSecond : 0;
-                    slowSeconds = avg > interval * 0.9 ? slowSeconds + 1 : 0;
+                    slowSeconds = encAvg > interval * 0.9 && encoder.Speed <= -16 ? slowSeconds + 1 : 0;
                     if (slowSeconds >= 3 && quality.Fps > 15)
                     {
                         fpsCap = Math.Max(15, (int)(quality.Fps * 0.75));
                         slowSeconds = 0;
                         _profileChanged = true;
-                        CoreLog.Warn($"Session {Short}: encodage trop lent ({avg:F0} ms), passage à {fpsCap} i/s");
+                        CoreLog.Warn($"Session {Short}: encodage trop lent ({encAvg:F0} ms), passage à {fpsCap} i/s");
                     }
+                    _encoderSpeed = encoder.Speed;
                 }
                 TickStats();
             }
@@ -244,6 +296,43 @@ public sealed class RemoteSession : IDisposable
             }
         }
         encoder?.Dispose();
+    }
+
+    // ---------- Pertes de paquets : renvoi, sinon image complète ----------
+
+    private long _lastKeyRequestAt = -10_000;
+    private int _nacksThisSecond, _keyFramesThisSecond, _encoderSpeed;
+
+    private void OnRtcpReport(System.Net.IPEndPoint from, SDPMediaTypesEnum media, RTCPCompoundPacket report)
+    {
+        if (media != SDPMediaTypesEnum.video || !_running) return;
+        var list = report.FeedbackMessages;
+        if (list is null) return;
+        foreach (var fb in list)
+        {
+            var h = fb.Header;
+            if (h is null) continue;
+            if (h.PacketType == RTCPReportTypesEnum.RTPFB && h.FeedbackMessageType == RTCPFeedbackTypesEnum.NACK)
+            {
+                Interlocked.Add(ref _nacksThisSecond, fb.LostSequenceNumbers.Count);
+                // Paquet trop ancien ou déjà renvoyé 3 fois : une image complète repart de zéro.
+                if (_videoSender is { } s && !s.Resend(fb.LostSequenceNumbers)) RequestKeyFrame();
+            }
+            else if (h.PacketType == RTCPReportTypesEnum.PSFB &&
+                     h.PayloadFeedbackMessageType is PSFBFeedbackTypesEnum.PLI or PSFBFeedbackTypesEnum.FIR)
+            {
+                RequestKeyFrame();
+            }
+        }
+    }
+
+    private void RequestKeyFrame()
+    {
+        // Au plus une image complète tous les 300 ms : elles coûtent cher en débit.
+        var now = _clock.ElapsedMilliseconds;
+        if (now - Interlocked.Read(ref _lastKeyRequestAt) < 300) return;
+        Interlocked.Exchange(ref _lastKeyRequestAt, now);
+        _keyFrame = true;
     }
 
     private void TickStats()
@@ -266,12 +355,17 @@ public sealed class RemoteSession : IDisposable
             height = q?.Height ?? 0,
             targetFps = q?.Fps ?? 0,
             targetKbps = q?.Kbps ?? 0,
+            speed = _encoderSpeed,
+            nacks = Interlocked.Exchange(ref _nacksThisSecond, 0),
+            resent = _videoSender?.Resent ?? 0,
+            keyFrames = _keyFramesThisSecond,
             profile = _profile.Id,
             limits = new { _limits.MaxHeight, _limits.MaxFps, _limits.FileTransfer },
         });
         _framesThisSecond = 0;
         _bytesThisSecond = 0;
         _encodeMsThisSecond = 0;
+        _keyFramesThisSecond = 0;
         _lastStatsAt = _clock.ElapsedMilliseconds;
     }
 
@@ -329,6 +423,18 @@ public sealed class RemoteSession : IDisposable
             var m = doc.RootElement;
             var t = m.GetProperty("t").GetString();
             var input = _services.Input;
+            if (dc == _fast)
+            {
+                // Canal rapide : uniquement souris et mesure du délai. Les messages peuvent arriver dans le
+                // désordre : un mouvement plus ancien que le dernier appliqué est ignoré.
+                if (t is not ("mm" or "mr" or "ping")) return;
+            }
+            if (t == "mm" && m.TryGetProperty("n", out var nEl))
+            {
+                var n = nEl.GetInt32();
+                if (n <= _lastMoveSeq && _lastMoveSeq - n < 500_000_000) return;
+                _lastMoveSeq = n;
+            }
             switch (t)
             {
                 case "mm": input.MouseMove(m.GetProperty("x").GetDouble(), m.GetProperty("y").GetDouble()); break;
@@ -339,10 +445,15 @@ public sealed class RemoteSession : IDisposable
                 case "kd": input.Key(m.GetProperty("c").GetString() ?? "", true); break;
                 case "ku": input.Key(m.GetProperty("c").GetString() ?? "", false); break;
                 case "rel": input.ReleaseAll(); break;
-                case "kf": _keyFrame = true; break;
+                case "kf": RequestKeyFrame(); break;
+                case "ping":
+                    // Réponse immédiate, sur le même canal : le navigateur mesure le délai réel (file d'attente comprise).
+                    try { dc.send(JsonSerializer.Serialize(new { t = "pong", id = m.GetProperty("id").GetInt32() })); } catch { }
+                    break;
                 case "q":
                     _profile = QualityProfile.Find(m.GetProperty("p").GetString());
-                    _netKbps = 0;
+                    // On garde l'estimation de la liaison : changer de profil ne doit pas la saturer.
+                    if (_netKbps == 0 && _quality is { } prevQ) _netKbps = prevQ.Kbps;
                     _profileChanged = true;
                     break;
                 case "net":
@@ -401,28 +512,55 @@ public sealed class RemoteSession : IDisposable
     }
 
     /// <summary>
-    /// Le navigateur mesure les pertes et le temps de réponse : on baisse le débit quand le réseau sature,
-    /// on le remonte doucement quand tout va bien (sans dépasser le profil).
+    /// Le navigateur mesure le délai réel (ping sur le canal rapide) et les pertes. Une box qui sature fait
+    /// d'abord monter le délai (sa file d'attente se remplit) bien avant de perdre des paquets : on baisse le
+    /// débit dès que le délai dépasse le minimum observé, on le remonte doucement quand tout est fluide.
     /// </summary>
-    private DateTime _lastAdapt = DateTime.MinValue;
+    private const int StartKbps = 2000;
+    private bool _lowRes;
+    private int _saturatedKbps; // débit auquel la liaison a saturé la dernière fois (0 = inconnu)
+    private long _lastAdaptAt, _lastDecreaseAt;
+    private double _baseRtt = double.MaxValue;
 
     private void AdaptToNetwork(JsonElement m)
     {
-        var loss = m.TryGetProperty("loss", out var l) ? l.GetDouble() : 0;
+        var loss = m.TryGetProperty("loss", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetDouble() : 0;
+        var rtt = m.TryGetProperty("rtt", out var r) && r.ValueKind == JsonValueKind.Number ? r.GetDouble() : -1;
         var q = _quality;
-        if (q is null || DateTime.UtcNow - _lastAdapt < TimeSpan.FromSeconds(4)) return;
-        var current = _netKbps > 0 ? _netKbps : q.Kbps;
+        var now = _clock.ElapsedMilliseconds;
+        if (q is null || now - _lastAdaptAt < 900) return;
+        _lastAdaptAt = now;
+
+        // Délai de base : le plus petit aller-retour vu, qui remonte lentement (changement de route).
+        if (rtt > 0) _baseRtt = Math.Min(_baseRtt == double.MaxValue ? rtt : _baseRtt + 0.5, rtt);
+        var queue = rtt > 0 ? rtt - _baseRtt : 0;
+
+        var current = q.Kbps;
         var target = current;
-        if (loss > 0.05) target = (int)(current * 0.7);
-        else if (loss > 0.02) target = (int)(current * 0.85);
-        else if (loss < 0.005 && _netKbps > 0) target = (int)(current * 1.1);
+        // Quelques pertes isolées (Wi-Fi) sont réparées par le renvoi : seul un délai qui monte ou des pertes
+        // massives signalent une liaison saturée. On vise une file d'attente quasi vide (latence minimale).
+        if (loss > 0.15) target = (int)(current * 0.6);
+        else if (queue > 60 || loss > 0.08) target = (int)(current * 0.75);
+        else if (queue > 20) target = (int)(current * 0.88);
+        else if (queue < 8 && loss < 0.04 && now - _lastDecreaseAt > 3000)
+        {
+            if (_saturatedKbps == 0) target = (int)(current * 1.15) + 50; // limite inconnue : montée rapide
+            else
+            {
+                // Limite connue : on reste juste en dessous, et on ne la sonde que très doucement.
+                var ceiling = _saturatedKbps * Math.Min(1.25, 0.85 + (now - _lastDecreaseAt) / 1000.0 * 0.005);
+                target = Math.Max(current, Math.Min((int)(current * 1.04) + 30, (int)ceiling));
+            }
+        }
+        if (target < current && (queue > 20 || loss > 0.08)) _saturatedKbps = current;
         var max = EffectiveQuality.Resolve(_profile, _limits, _screen?.Width ?? q.Width, _screen?.Height ?? q.Height, 0).Kbps;
-        target = Math.Clamp(target, 800, max);
-        if (Math.Abs(target - current) < current * 0.08) return;
+        target = Math.Clamp(target, 500, max);
+        if (target == current) return;
+        if (target < current) _lastDecreaseAt = now;
         _netKbps = target >= max ? 0 : target;
-        _lastAdapt = DateTime.UtcNow;
-        _profileChanged = true;
-        CoreLog.Info($"Session {Short}: débit ajusté à {target} kb/s (pertes {loss:P1})");
+        _profileChanged = true; // l'encodeur garde sa taille : seul le débit change, sans image complète
+        if (target < current || Math.Abs(target - current) > current * 0.2)
+            CoreLog.Info($"Session {Short}: débit {current} → {target} kb/s (délai +{queue:F0} ms, pertes {loss:P1})");
     }
 
     private void Send(object message)

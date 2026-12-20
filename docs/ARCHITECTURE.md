@@ -130,6 +130,15 @@ Le site n'affichera « Réveil possible » que si ces vérifications **et** un t
 - 1080p60 demande environ 10 à 20 Mbit/s en sortie de ta connexion. Le débit montant de ta box et du Wi-Fi du lycée seront les vraies limites ; l'interface affichera les chiffres mesurés.
 - Le PC en Wi-Fi ajoute de la gigue. Le câble Ethernet aide aussi pour le streaming.
 
+**Ce que fait l'agent (0.4.0) pour la latence, mesuré sur banc (1080p animé, liaison simulée 70 ms aller-retour, montée 4 Mb/s) :**
+- Encodeur VP8 réglé à la main sur libvpx (`Vp8Encoder`) : débit constant avec une réserve de 0,3 à 0,6 s, aucune image retenue, plusieurs cœurs, vitesse ajustée selon le temps d'encodage mesuré, débit changé à chaud. L'encodeur de SIPSorcery restait bloqué vers 256 kb/s et au réglage le plus lent.
+- Paquets perdus renvoyés tels quels à la demande du navigateur (`RtpVideoSender`, NACK), image complète seulement si c'est trop tard (PLI). Avant, une perte figeait l'image jusqu'à la prochaine image complète.
+- Extension RTP « playout-delay » à 0 : Chrome affiche chaque image dès qu'elle est décodée (tampon de lecture 0 à 20 ms au lieu de 50 à 110 ms).
+- Débit réglé sur le délai mesuré (ping toutes les 250 ms sur un canal sans renvoi) : départ à 2 Mb/s, baisse dès que la file d'attente de la box se remplit, mémoire du débit de saturation. Sous 1,5 Mb/s l'image passe en 720p plutôt que de sauter des images.
+- Souris sur un canal de données sans renvoi ni ordre : une perte ne retient jamais les mouvements suivants.
+- Résultats clic → image : en local 103 → 54 ms ; liaison 70 ms 184 → 163 ms avec un débit 8 fois plus élevé (image nette) ; avec 2 % de pertes 197 → 177 ms.
+- Limite honnête : Parsec utilise l'encodeur matériel de la carte graphique (H.264/H.265) et son propre protocole. L'encodage matériel (Media Foundation) est la prochaine étape possible ; il n'a pas pu être testé ici (pas de carte graphique Windows).
+
 ### 3.4 Clavier
 - Certaines combinaisons (Ctrl+Alt+Suppr, touche Rechercher du Chromebook) ne peuvent pas être capturées par une page web. On ajoute des boutons dédiés dans la barre d'outils.
 

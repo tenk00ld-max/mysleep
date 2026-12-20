@@ -33,6 +33,7 @@ const REASONS = {
 let live = null;
 let pc = null;
 let channel = null;
+let fast = null; // canal sans renvoi : souris + mesure du délai
 let sessionId = null;
 let limits = null;
 let endsAt = null;
@@ -118,6 +119,12 @@ function createPeer(iceServers) {
     video.play().catch(() => {});
   });
   pc.addEventListener('datachannel', (e) => {
+    if (e.channel.label === 'mysleep-fast') {
+      fast = e.channel;
+      fast.addEventListener('message', onChannelMessage);
+      fast.addEventListener('open', startPing);
+      return;
+    }
     channel = e.channel;
     channel.binaryType = 'arraybuffer';
     channel.bufferedAmountLowThreshold = 256 * 1024;
@@ -161,11 +168,47 @@ function finish(text, retry = false) {
 function sendCtl(obj) {
   if (channel?.readyState === 'open') channel.send(JSON.stringify(obj));
 }
+// Mouvements de souris : canal rapide (un paquet perdu ne retient pas les suivants), sinon canal normal.
+function sendFast(obj) {
+  if (fast?.readyState === 'open') fast.send(JSON.stringify(obj));
+  else sendCtl(obj);
+}
+
+/* Délai réel mesuré par ping sur le canal rapide : il passe par la même file d'attente que la vidéo,
+   donc il monte dès que la box sature (bien avant les pertes). Le PC s'en sert pour régler son débit. */
+const pings = new Map();
+let pingId = 0;
+let pingTimer = 0;
+const rttSamples = [];
+function startPing() {
+  clearInterval(pingTimer);
+  pingTimer = setInterval(() => {
+    if (fast?.readyState !== 'open') return;
+    pingId = (pingId + 1) % 1e6;
+    pings.set(pingId, performance.now());
+    if (pings.size > 20) pings.delete(pings.keys().next().value);
+    fast.send(JSON.stringify({ t: 'ping', id: pingId }));
+  }, 250);
+}
+function measuredRtt() {
+  if (!rttSamples.length) return null;
+  const s = [...rttSamples].sort((a, b) => a - b);
+  return Math.round(s[Math.floor(s.length / 2)]);
+}
 
 function onChannelMessage(e) {
   if (typeof e.data !== 'string') return;
   let m;
   try { m = JSON.parse(e.data); } catch { return; }
+  if (m.t === 'pong') {
+    const t0 = pings.get(m.id);
+    if (t0 != null) {
+      pings.delete(m.id);
+      rttSamples.push(performance.now() - t0);
+      if (rttSamples.length > 4) rttSamples.shift();
+    }
+    return;
+  }
   if (m.t === 'stats') agentStats = m;
   else if (m.t === 'clip') {
     navigator.clipboard.writeText(m.text || '')
@@ -198,9 +241,11 @@ function queueMove(msg) {
   if (now - lastMove >= 4) flushMove(); // ~250 positions/s max
   else requestAnimationFrame(flushMove);
 }
+let moveSeq = 0;
 function flushMove() {
   if (!pendingMove) return;
-  sendCtl(pendingMove);
+  if (pendingMove.t === 'mm') pendingMove.n = moveSeq = (moveSeq + 1) % 1e9;
+  sendFast(pendingMove);
   pendingMove = null;
   lastMove = performance.now();
 }
@@ -230,7 +275,14 @@ video.addEventListener('pointerdown', (e) => {
   video.focus();
   enableSound(); // premier clic = geste de l'utilisateur : le son peut démarrer
   if (gameMode && document.pointerLockElement !== video) video.requestPointerLock?.();
-  flushMove();
+  pendingMove = null;
+  if (document.pointerLockElement !== video) {
+    const r = videoRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    moveSeq = (moveSeq + 1) % 1e9;
+    sendCtl({ t: 'mm', x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000, n: moveSeq });
+  } else flushMove();
   pressedButtons.add(e.button);
   sendCtl({ t: 'md', b: e.button });
 });
@@ -451,7 +503,7 @@ $('#btn-stats').addEventListener('click', () => {
 function startStatsLoop() {
   statsTimer = setInterval(collectStats, 1000);
 }
-function stopStatsLoop() { clearInterval(statsTimer); }
+function stopStatsLoop() { clearInterval(statsTimer); clearInterval(pingTimer); }
 
 async function collectStats() {
   if (!pc) return;
@@ -476,7 +528,8 @@ async function collectStats() {
     kbps = Math.round(((now.bytes - prev.bytes) * 8) / (now.t - prev.t));
   }
   prev = now;
-  const rtt = pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+  const iceRtt = pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+  const rtt = measuredRtt() ?? iceRtt;
   const jitter = video?.jitterBufferDelay && video?.jitterBufferEmittedCount
     ? Math.round((video.jitterBufferDelay / video.jitterBufferEmittedCount) * 1000) : null;
   const decode = video?.totalDecodeTime && video?.framesDecoded
@@ -484,7 +537,7 @@ async function collectStats() {
   const relay = local?.candidateType === 'relay';
 
   // Débit adaptatif : on dit au PC combien de paquets se perdent (il baisse ou remonte le débit).
-  if (collectStats.n = (collectStats.n || 0) + 1, collectStats.n % 2 === 0) sendCtl({ t: 'net', loss, rtt });
+  sendCtl({ t: 'net', loss, rtt });
 
   const dot = $('#net-dot');
   dot.dataset.level = rtt == null ? '' : rtt < 40 && loss < 0.01 ? 'good' : rtt < 100 && loss < 0.04 ? 'mid' : 'bad';
@@ -498,11 +551,12 @@ async function collectStats() {
     ['Débit', `${kbps} kb/s (cible ${a.targetKbps ?? '—'})`],
     ['Aller-retour réseau', rtt != null ? `${rtt} ms` : '—'],
     ['Pertes', `${(loss * 100).toFixed(1)} %`],
-    ['Encodage sur le PC', a.encodeMs != null ? `${a.encodeMs} ms/image` : '—'],
+    ['Encodage sur le PC', a.encodeMs != null ? `${a.encodeMs} ms/image${a.speed ? ` (vitesse ${-a.speed})` : ''}` : '—'],
+    ['Paquets perdus renvoyés', a.resent != null ? `${a.resent}${a.keyFrames ? ` · ${a.keyFrames} image(s) complète(s)` : ''}` : '—'],
     ['Décodage ici', decode != null ? `${decode} ms/image` : '—'],
     ['Tampon de lecture', jitter != null ? `${jitter} ms` : '—'],
     ['Liaison', local ? (relay ? 'Relais TURN (Premium)' : local.candidateType === 'host' ? 'Directe (réseau local)' : 'Directe (Internet)') : '—'],
-    ['Codec', 'VP8 + Opus'],
+    ['Codec', 'VP8 temps réel + Opus'],
   ];
   statsBox.replaceChildren(...rows.flatMap(([k, v]) => {
     const dt = document.createElement('dt');
