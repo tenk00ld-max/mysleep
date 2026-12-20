@@ -44,6 +44,11 @@ jobs:
             "$hash  $f" | Out-File -Encoding ascii "publish/$f.sha256"
             Write-Output "$f SHA-256 : $hash"
           }
+          # Lu par les agents déjà installés pour se mettre à jour (version + empreinte de l'installateur).
+          $version = (Select-Xml -Path agent/MySleep.Agent/MySleep.Agent.csproj -XPath '//Version').Node.InnerText
+          $setupHash = (Get-FileHash "publish/MySleepSetup.exe" -Algorithm SHA256).Hash.ToLower()
+          @{ version = $version; setup = 'MySleepSetup.exe'; sha256 = $setupHash } | ConvertTo-Json -Compress | Out-File -Encoding ascii publish/latest.json
+          Get-Content publish/latest.json
 
       - name: Publier la version
         env:
@@ -51,7 +56,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = "agent-$(Get-Date -Format 'yyyy.MM.dd')-${{ github.run_number }}"
-          gh release create $tag publish/MySleepSetup.exe publish/MySleepSetup.exe.sha256 publish/MySleepAgent.exe publish/MySleepAgent.exe.sha256 `
-            --title "MySleep Agent ($tag)" `
+          $version = (Select-Xml -Path agent/MySleep.Agent/MySleep.Agent.csproj -XPath '//Version').Node.InnerText
+          gh release create $tag publish/MySleepSetup.exe publish/MySleepSetup.exe.sha256 publish/MySleepAgent.exe publish/MySleepAgent.exe.sha256 publish/latest.json `
+            --title "MySleep Agent $version ($tag)" `
             --notes "MySleepSetup.exe : installateur recommandé (option écran de connexion et Ctrl+Alt+Suppr). MySleepAgent.exe : version sans installation. Compilés automatiquement depuis le commit ${{ github.sha }}. Vérifie les empreintes avec les fichiers .sha256." `
             --latest

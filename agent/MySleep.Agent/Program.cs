@@ -23,6 +23,10 @@ internal static class Program
                 case "--uninstall-service": Environment.ExitCode = Service.MySleepService.Uninstall(); return;
                 case "--use-service": Environment.ExitCode = Service.MySleepService.AdoptUserPairing(); return;
                 case "--leave-service": Environment.ExitCode = Service.MySleepService.Release(); return;
+                // Après une mise à jour installée par le service (compte SYSTEM) : relance l'agent chez l'utilisateur.
+                case "--start-tray":
+                    Environment.ExitCode = Service.WinProcess.StartUserProcessInActiveSession("--startup") ? 0 : 1;
+                    return;
             }
         }
         catch (Exception ex)

@@ -193,6 +193,15 @@ b { font-weight: 700; }
 }
 .pc-icon::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: -8px; height: 3px; background: var(--muted); }
 .card--live { border-color: rgba(255, 201, 74, 0.4); }
+.card--update { border-color: rgba(255, 201, 74, 0.45); animation: update-in 420ms var(--ease-out) both; }
+@keyframes update-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.avatar--update { background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), transparent 60%), var(--gold); box-shadow: 0 3px 0 #b8892a; }
+/* Flèche « vers le haut » en pixels */
+.arrow-icon { position: relative; width: 6px; height: 14px; background: #2a1d05; margin-top: 6px; }
+.arrow-icon::before { content: ''; position: absolute; left: -6px; top: -9px; width: 18px; height: 9px; background: #2a1d05; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.card--update .card-body .small { white-space: normal; }
+.btn--update { --bg-btn: var(--gold); --fg: #2a1d05; --edge: #b8892a; }
+@media (prefers-reduced-motion: reduce) { .card--update { animation: none; } }
 .live-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--gold); box-shadow: 0 0 12px var(--gold); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 

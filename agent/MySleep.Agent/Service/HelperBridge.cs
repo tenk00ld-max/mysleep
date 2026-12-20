@@ -23,6 +23,9 @@ internal sealed class HelperBridge(Func<object, Task> send) : ISessionRouter
     private StreamWriter? _writer;
     private Process? _helper;
     private string? _sessionId;
+
+    /// <summary>Une session à distance est en cours (les mises à jour attendent qu'elle finisse).</summary>
+    public bool Busy => _sessionId != null;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public async Task HandleAsync(string type, JsonElement msg)

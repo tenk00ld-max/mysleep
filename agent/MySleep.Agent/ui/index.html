@@ -64,6 +64,16 @@
         <p class="muted small" id="status-sub"></p>
       </div>
 
+      <!-- Mise à jour de l'agent (vérifiée sur la page officielle des versions, empreinte contrôlée) -->
+      <article class="panel card card--update" id="update" hidden>
+        <div class="avatar avatar--update" aria-hidden="true"><span class="arrow-icon"></span></div>
+        <div class="card-body">
+          <p class="card-title" id="update-title">Mise à jour disponible</p>
+          <p class="muted small" id="update-sub"></p>
+        </div>
+        <button class="btn btn--update btn--small" data-cmd="install-update" id="update-btn">Installer</button>
+      </article>
+
       <article class="panel card">
         <div class="avatar" id="avatar" aria-hidden="true">?</div>
         <div class="card-body">
@@ -155,6 +165,7 @@
         <button class="btn btn--ghost" data-cmd="open-log">Ouvrir le journal</button>
         <button class="btn btn--ghost btn--danger-text" data-cmd="unpair">Délier ce PC</button>
       </div>
+      <p class="muted small note center" id="updates-mode"></p>
       <p class="muted small note center" id="about"></p>
     </section>
   </main>

@@ -21,6 +21,7 @@ internal sealed class MySleepService : ServiceBase, ILiveHandler
     private WakeHandler? _wake;
     private MachineConfig? _config;
     private volatile bool _suspended;
+    private Updater? _updater;
 
     public MySleepService()
     {
@@ -38,6 +39,9 @@ internal sealed class MySleepService : ServiceBase, ILiveHandler
         _live.Sessions = _bridge;
         _wake = new WakeHandler(msg => _live.SendAsync(msg), action => Task.Run(action), systemTask: true);
         _ = Task.Run(() => _live.RunAsync(_stop.Token));
+        // Mises à jour automatiques et silencieuses, quand le service gère les sessions (sinon c'est l'agent
+        // de la barre des tâches qui propose la mise à jour à l'utilisateur).
+        if (Manages()) _updater = new Updater(automatic: true, busy: () => _bridge?.Busy == true);
     }
 
     (string Server, string Token)? ILiveHandler.Credentials()
@@ -86,6 +90,7 @@ internal sealed class MySleepService : ServiceBase, ILiveHandler
 
     protected override void OnStop()
     {
+        _updater?.Dispose();
         _bridge?.Dispose();
         _stop.Cancel();
         Log.Info("Service MySleep arrêté");

@@ -32,6 +32,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     private readonly ToolStripMenuItem _serviceMode = new("Écran de connexion et Ctrl+Alt+Suppr…") { Visible = false };
     private readonly ToolStripMenuItem _autostart = new("Lancer au démarrage de Windows") { CheckOnClick = true };
     private readonly ToolStripMenuItem _log = new("Ouvrir le journal");
+    private readonly ToolStripMenuItem _update = new("Installer la mise à jour") { Visible = false };
     private readonly ToolStripMenuItem _quit = new("Quitter");
     private readonly CancellationTokenSource _stop = new();
     private readonly SynchronizationContext _ui;
@@ -51,6 +52,9 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
     private TimeSpan _interval = TimeSpan.FromSeconds(30);
     private bool _suspended;
     private Icon? _currentIcon;
+    private readonly Updater _updater;
+    private Version? _notifiedUpdate;
+    private Action? _balloonAction;
 
     public TrayApp(bool startedByWindows)
     {
@@ -61,7 +65,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             if (level == "ERREUR") Log.Error(msg); else if (level == "ATTENTION") Log.Warn(msg); else Log.Info(msg);
         };
         _live = new LiveChannel(this, $"MySleepAgent/{AgentInfo.Version}");
-        _services = new WinServices(systemMode: false, notify: msg => OnUi(() => _tray.ShowBalloonTip(5000, "MySleep", msg, ToolTipIcon.Info)));
+        _services = new WinServices(systemMode: false, notify: msg => OnUi(() => Balloon(5000, "MySleep", msg, ToolTipIcon.Info)));
         _sessions = new SessionHost(_services, msg => _live.SendAsync(msg))
         {
             BlockFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySleep", "blocage.txt"),
@@ -78,7 +82,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             new ToolStripSeparator(),
             _disconnect, _kick, _accept, _serviceMode,
             new ToolStripSeparator(),
-            _autostart, _log,
+            _update, _autostart, _log,
             new ToolStripSeparator(),
             _quit,
         ]);
@@ -108,12 +112,25 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             if (e.Button != MouseButtons.Left) return;
             ShowMainWindow();
         };
-        _tray.BalloonTipClicked += (_, _) => { if (!_config.IsPaired) ShowPairForm(); };
+        _tray.BalloonTipClicked += (_, _) =>
+        {
+            var action = _balloonAction;
+            _balloonAction = null;
+            if (action != null) action();
+            else if (!_config.IsPaired) ShowPairForm();
+        };
+        _tray.BalloonTipClosed += (_, _) => _balloonAction = null;
+        _update.Click += (_, _) => InstallUpdate();
+
+        // Mises à jour : avec le service, il les installe tout seul ; sinon on prévient ici.
+        _updater = new Updater(automatic: false, busy: () => _viewer != null);
+        _updater.Changed += () => OnUi(OnUpdateChanged);
 
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionEnding += OnSessionEnding;
 
         RefreshMenu();
+        AnnounceUpdated();
         if (_config.IsPaired)
         {
             SetStatus("Connexion au site…", PixelIcon.Gris);
@@ -122,7 +139,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         {
             SetStatus("Ce PC n'est pas encore relié", PixelIcon.Rose);
             if (startedByWindows)
-                _tray.ShowBalloonTip(8000, "MySleep", "Clique ici pour relier ce PC à ton compte.", ToolTipIcon.Info);
+                Balloon(8000, "MySleep", "Clique ici pour relier ce PC à ton compte.", ToolTipIcon.Info);
             else
                 _ui.Post(_ => ShowPairForm(), null);
         }
@@ -249,7 +266,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         _config.Forget();
         RefreshMenu();
         SetStatus("Ce PC a été oublié depuis le site", PixelIcon.Rose);
-        _tray.ShowBalloonTip(8000, "MySleep", "Ce PC a été retiré de ton compte. Clique ici pour le relier à nouveau.", ToolTipIcon.Warning);
+        Balloon(8000, "MySleep", "Ce PC a été retiré de ton compte. Clique ici pour le relier à nouveau.", ToolTipIcon.Warning);
     }
 
     /// <summary>Annonce rapide (veille, extinction) : on n'attend pas plus de 3 secondes.</summary>
@@ -333,7 +350,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             if (Service.MySleepService.IsInstalled()) RunElevated("--use-service");
             RefreshMenu();
             SetStatus($"Relié à {r.Account}", PixelIcon.Menthe);
-            _tray.ShowBalloonTip(6000, "MySleep", $"Ce PC est relié au compte {r.Account}. Il apparaît maintenant sur le site.", ToolTipIcon.Info);
+            Balloon(6000, "MySleep", $"Ce PC est relié au compte {r.Account}. Il apparaît maintenant sur le site.", ToolTipIcon.Info);
             WakeLoop();
             return null;
         }
@@ -422,6 +439,58 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
 
     private void OnUi(Action action) => _ui.Post(_ => action(), null);
 
+    /// <summary>Notification près de l'horloge ; <paramref name="onClick"/> s'exécute si on clique dessus.</summary>
+    private void Balloon(int ms, string title, string text, ToolTipIcon icon, Action? onClick = null)
+    {
+        _balloonAction = onClick;
+        _tray.ShowBalloonTip(ms, title, text, icon);
+    }
+
+    // ---------- Mises à jour ----------
+
+    private void OnUpdateChanged()
+    {
+        var update = _updater.Available;
+        var auto = Service.MySleepService.Manages();
+        _update.Visible = update != null && !auto;
+        if (update != null) _update.Text = $"Installer la mise à jour {update.Version.ToString(3)}";
+        if (update != null && !auto && _notifiedUpdate != update.Version)
+        {
+            _notifiedUpdate = update.Version;
+            Balloon(15000, "Mise à jour de MySleep disponible",
+                $"La version {update.Version.ToString(3)} est prête. Clique ici pour l'installer : tout se fait tout seul.",
+                ToolTipIcon.Info, InstallUpdate);
+        }
+        PushState();
+    }
+
+    private void InstallUpdate()
+    {
+        if (_updater.Available is null) return;
+        if (_viewer != null && MessageBox.Show(
+                $"{_viewer} est connecté à ce PC. La mise à jour va couper la session (environ une minute).\n\nInstaller maintenant ?",
+                "MySleep Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+        _ = _updater.InstallAsync();
+    }
+
+    /// <summary>Premier lancement après une mise à jour : on le dit, simplement.</summary>
+    private void AnnounceUpdated()
+    {
+        try
+        {
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySleep", "version.txt");
+            var previous = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+            if (previous != AgentInfo.Version)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, AgentInfo.Version);
+                if (previous != null) Balloon(6000, "MySleep est à jour", $"Version {AgentInfo.Version} installée.", ToolTipIcon.Info);
+            }
+        }
+        catch (Exception ex) { Log.Warn($"Version précédente illisible : {ex.Message}"); }
+    }
+
     // ---------- Fenêtre de l'agent (WebView2) ----------
 
     private void ShowMainWindow()
@@ -473,6 +542,13 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             autostart = Autostart.IsEnabled,
             serviceInstalled = Service.MySleepService.IsInstalled() && _config.IsPaired,
             serviceActive = Service.MySleepService.Manages(),
+            autoUpdates = Service.MySleepService.Manages(),
+            update = _updater?.Available is { } up ? new
+            {
+                version = up.Version.ToString(3),
+                status = _updater!.Status,
+                auto = Service.MySleepService.Manages(),
+            } : null,
             blockedUntil = blocked is { } b ? new DateTimeOffset(b).ToUnixTimeMilliseconds() : (long?)null,
             session = _viewer is null ? null : new
             {
@@ -535,6 +611,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             case "kick": _sessions.Kick(); PushState(); break;
             case "end-session": _sessions.StopAll("coupée-sur-le-pc"); break;
             case "unblock": _sessions.Unblock(); PushState(); break;
+            case "install-update": InstallUpdate(); break;
         }
     }
 
@@ -562,6 +639,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         SystemEvents.SessionEnding -= OnSessionEnding;
         _sessions.StopAll("agent-fermé");
         _stop.Cancel();
+        _updater.Dispose();
         _services.Dispose();
         _tray.Visible = false;
         _tray.Dispose();

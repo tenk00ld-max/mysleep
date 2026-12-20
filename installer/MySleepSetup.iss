@@ -67,6 +67,10 @@ Name: "{autodesktop}\MySleep"; Filename: "{app}\MySleepAgent.exe"; Tasks: deskto
 [Run]
 Filename: "{app}\MySleepAgent.exe"; Parameters: "--install-service"; StatusMsg: "Installation du service MySleep…"; Flags: runhidden waituntilterminated; Tasks: service
 Filename: "{app}\MySleepAgent.exe"; Description: "Lancer MySleep et relier ce PC"; Flags: postinstall nowait skipifsilent runasoriginaluser
+; Mise à jour automatique (silencieuse) : on relance l'agent près de l'horloge.
+; /RELAUNCH=user : lancée par l'agent de l'utilisateur ; /RELAUNCH=service : lancée par le service (compte SYSTEM).
+Filename: "{app}\MySleepAgent.exe"; Parameters: "--startup"; Flags: nowait runasoriginaluser; Check: RelaunchFor('user')
+Filename: "{app}\MySleepAgent.exe"; Parameters: "--start-tray"; Flags: runhidden nowait; Check: RelaunchFor('service')
 
 [UninstallRun]
 Filename: "{app}\MySleepAgent.exe"; Parameters: "--uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveService"
@@ -76,6 +80,12 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM MySleepAgent.exe /F"; Flags: ru
 Type: filesandordirs; Name: "{commonappdata}\MySleep"
 
 [Code]
+// Relance de l'agent après une mise à jour silencieuse (voir [Run]).
+function RelaunchFor(Mode: String): Boolean;
+begin
+  Result := WizardSilent and (CompareText(ExpandConstant('{param:RELAUNCH|}'), Mode) = 0);
+end;
+
 // Avant de remplacer le programme : on arrête le service et l'agent qui l'utilisent.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var

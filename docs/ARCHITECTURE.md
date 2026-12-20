@@ -65,6 +65,7 @@ Contraintes qui pèsent le plus sur l'architecture :
 - Son : capture **WASAPI loopback** (bibliothèque NAudio) puis encodage Opus.
 - Démarrage automatique : tâche planifiée « à l'ouverture de session » (configurable).
 - Écran de connexion et UAC : une application normale ne les voit pas (bureau sécurisé). Avec l'option de l'installateur, le **service MySleep** (compte SYSTEM) lance un assistant dans la session affichée ; il suit le bureau actif et peut envoyer Ctrl+Alt+Suppr (SendSAS).
+- Mises à jour (depuis 0.7.0) : l'agent regarde la dernière version publiée du dépôt GitHub officiel (au démarrage puis toutes les 6 h). Avec le **service**, il l'installe seul, en silence, jamais pendant une session, puis relance l'agent chez l'utilisateur. **Sans le service**, une notification propose « Installer » : un clic, Windows demande son accord administrateur (UAC, impossible à éviter sans service), puis tout se fait seul. Sécurité : l'adresse est écrite dans l'agent (jamais fournie par le site), seuls les fichiers des « releases » du dépôt sont acceptés, l'installateur doit avoir l'empreinte SHA-256 et la taille annoncées par `latest.json` (produit par la compilation automatique), et il reste verrouillé en lecture jusqu'à son lancement depuis un dossier réservé à SYSTEM et aux administrateurs. L'installateur n'est pas signé (Authenticode) : la confiance repose sur HTTPS et le compte GitHub.
 
 ### C. Serveur MySleep (Node.js)
 - **Node.js 24 LTS**, bibliothèque `ws` pour WebSocket, API HTTP en Node natif + petites dépendances bien connues.

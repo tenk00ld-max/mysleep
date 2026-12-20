@@ -229,6 +229,23 @@ function render(s) {
     sessionTimer = setInterval(tick, 1000);
   }
 
+  // Mise à jour
+  const up = s.update;
+  $('#update').hidden = !up;
+  if (up) {
+    const working = /^(Téléchargement|Installation)/.test(up.status || '');
+    $('#update-title').textContent = `Version ${up.version} disponible`;
+    $('#update-sub').textContent = up.status || (up.auto
+      ? 'Elle s\'installera toute seule dès que personne n\'est connecté.'
+      : 'Un clic, Windows demande ton accord, puis tout se fait seul.');
+    $('#update-btn').hidden = up.auto;
+    $('#update-btn').disabled = working;
+    $('#update-btn').textContent = working ? 'En cours…' : 'Installer';
+  }
+  $('#updates-mode').textContent = s.autoUpdates
+    ? 'Mises à jour : automatiques (service MySleep).'
+    : 'Mises à jour : MySleep te prévient quand une nouvelle version sort.';
+
   // Réglages
   $('#set-accept').checked = s.accept;
   $('#set-autostart').checked = s.autostart;
