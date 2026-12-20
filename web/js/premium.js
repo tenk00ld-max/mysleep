@@ -33,6 +33,7 @@ async function main() {
   } else if (!config.enabled) {
     $('[data-billing-off]').hidden = false;
   }
+  if (config.testMode) $('[data-billing-test]').hidden = false;
 
   // Survol d'une offre : les autres s'effacent un peu.
   const grid = $('[data-offers]');

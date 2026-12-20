@@ -42,6 +42,8 @@ const notConfigured = (res) =>
 billing.get('/api/billing/config', (_req, res) => {
   res.json({
     enabled: billingEnabled(),
+    // Clé de test Stripe : aucun vrai paiement (la page l'affiche clairement).
+    testMode: billingEnabled() && !String(process.env.STRIPE_SECRET_KEY).startsWith('sk_live_'),
     offers: OFFERS.map(({ priceEnv, ...o }) => o),
     limits: PLAN_LIMITS,
   });

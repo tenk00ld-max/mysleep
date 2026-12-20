@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { config, googleEnabled, mailEnabled } from './config.js';
 import { loadSession } from './sessions.js';
+import { storageName } from './db.js';
 import { billingEnabled } from './plans.js';
 import { attachLive } from './live.js';
 import { auth } from './routes/auth.js';
@@ -100,7 +101,9 @@ app.use((err, _req, res, _next) => {
 const server = app.listen(config.port, () => {
   console.log(`\n  MySleep est lancé : ${config.publicUrl}`);
   console.log(`  Connexion Google : ${googleEnabled() ? 'activée' : 'désactivée (GOOGLE_CLIENT_ID manquant)'}`);
-  console.log(`  Paiement Premium : ${billingEnabled() ? 'activé (Stripe)' : 'désactivé (clés Stripe manquantes)'}`);
+  const stripeMode = (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_') ? 'RÉEL' : 'test';
+  console.log(`  Paiement Premium : ${billingEnabled() ? `activé (Stripe, mode ${stripeMode})` : 'désactivé (clés Stripe manquantes)'}`);
+  console.log(`  Données          : ${storageName}`);
   console.log(`  Envoi d'e-mails  : ${mailEnabled() ? 'activé' : 'désactivé (les codes s’affichent ici)'}\n`);
 });
 
