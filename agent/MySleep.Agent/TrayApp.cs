@@ -25,7 +25,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly CancellationTokenSource _stop = new();
     private readonly SynchronizationContext _ui;
 
+    private readonly LiveChannel _live;
     private CancellationTokenSource _wake = new();
+    private bool _infoSent;
     private TimeSpan _interval = TimeSpan.FromSeconds(30);
     private bool _suspended;
     private Icon? _currentIcon;
@@ -34,6 +36,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         Log.Cleanup();
+        _live = new LiveChannel(() => _config, OnLiveStatus, () => OnUi(HandleUnpaired));
 
         _menu.Items.AddRange([
             _status,
@@ -79,6 +82,7 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         _ = Task.Run(() => HeartbeatLoopAsync(_stop.Token));
+        _ = Task.Run(() => _live.RunAsync(_stop.Token));
     }
 
     // ---------- Battement de cœur ----------
@@ -89,7 +93,8 @@ internal sealed class TrayApp : ApplicationContext
         while (!stop.IsCancellationRequested)
         {
             var delay = _interval;
-            if (_config.IsPaired && !_suspended)
+            // Le canal temps réel remplace les battements HTTP quand il est ouvert.
+            if (_config.IsPaired && !_suspended && !_live.Connected)
             {
                 try
                 {
@@ -108,14 +113,7 @@ internal sealed class TrayApp : ApplicationContext
                 }
                 catch (ServerException ex) when (ex.Unpaired)
                 {
-                    Log.Warn("Le site ne reconnaît plus ce PC : il a été oublié depuis le site.");
-                    OnUi(() =>
-                    {
-                        _config.Forget();
-                        RefreshMenu();
-                        SetStatus("Ce PC a été oublié depuis le site", PixelIcon.Rose);
-                        _tray.ShowBalloonTip(8000, "MySleep", "Ce PC a été retiré de ton compte. Clique ici pour le relier à nouveau.", ToolTipIcon.Warning);
-                    });
+                    OnUi(HandleUnpaired);
                 }
                 catch (Exception ex) when (!stop.IsCancellationRequested)
                 {
@@ -138,10 +136,33 @@ internal sealed class TrayApp : ApplicationContext
         }
     }
 
-    private Task<HeartbeatResult> SendStateAsync(string state, CancellationToken ct)
+    private async Task<HeartbeatResult> SendStateAsync(string state, CancellationToken ct)
     {
         var token = _config.GetToken() ?? throw new InvalidOperationException("Jeton absent.");
-        return _client.HeartbeatAsync(_config.ServerUrl, token, state, _config.MachineName, ct);
+        var info = _infoSent ? null : SystemInfo.Collect();
+        var r = await _client.HeartbeatAsync(_config.ServerUrl, token, state, _config.MachineName, info, ct);
+        _infoSent = true;
+        return r;
+    }
+
+    private void OnLiveStatus(string status, string? account) => OnUi(() =>
+    {
+        if (account is not null) _config.Account = account;
+        if (status == "locked")
+            SetStatus($"En pause : l'offre de {account} permet moins de PC", PixelIcon.LuneOmbre);
+        else
+            SetStatus($"En ligne (temps réel) · relié à {account}", PixelIcon.Menthe);
+    });
+
+    /// <summary>Le site ne reconnaît plus ce PC (oublié depuis la page Mes PC).</summary>
+    private void HandleUnpaired()
+    {
+        if (!_config.IsPaired) return;
+        Log.Warn("Le site ne reconnaît plus ce PC : il a été oublié depuis le site.");
+        _config.Forget();
+        RefreshMenu();
+        SetStatus("Ce PC a été oublié depuis le site", PixelIcon.Rose);
+        _tray.ShowBalloonTip(8000, "MySleep", "Ce PC a été retiré de ton compte. Clique ici pour le relier à nouveau.", ToolTipIcon.Warning);
     }
 
     /// <summary>Annonce rapide (veille, extinction) : on n'attend pas plus de 3 secondes.</summary>
@@ -151,7 +172,8 @@ internal sealed class TrayApp : ApplicationContext
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            SendStateAsync(state, cts.Token).GetAwaiter().GetResult();
+            if (_live.Connected) _live.SendStateAsync(state, cts.Token).GetAwaiter().GetResult();
+            else SendStateAsync(state, cts.Token).GetAwaiter().GetResult();
             Log.Info($"État envoyé au site : {state}");
         }
         catch (Exception ex)

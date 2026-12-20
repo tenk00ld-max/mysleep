@@ -168,7 +168,7 @@ Estimation pour un projet personnel, à raison de quelques soirées par semaine.
 | 1 ✅ | Interface web complète (présentation, connexion, inscription, profil, installation) | 1 semaine | Toutes les pages s'affichent sur Chromebook et sur mobile. La page « bureau à distance » arrivera avec le streaming (phase 5). |
 | 2 ✅ | Serveur Node.js + authentification (e-mail, Google, A2F, sessions) | 1 à 2 semaines | Connexion par mot de passe, sessions, déconnexion globale. |
 | 3 ✅ (1re version) | Agent Windows C# (squelette) | 1 semaine | L'agent démarre, s'affiche dans la zone de notification, s'appaire. |
-| 4 | Communication agent ↔ serveur | 1 semaine | Le tableau de bord affiche le **vrai** état du PC. |
+| 4 ✅ | Communication agent ↔ serveur | 1 semaine | Le tableau de bord affiche le **vrai** état du PC. |
 | 5 | Capture + streaming vidéo | 2 à 3 semaines | Tu vois ton bureau dans Chrome. |
 | 6 | Souris et clavier | 1 semaine | Tu pilotes ton PC. |
 | 7 | Son + profils de qualité | 1 à 2 semaines | Tu entends le PC, tu changes de profil. |

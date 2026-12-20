@@ -35,11 +35,11 @@ internal sealed class ServerClient : IDisposable
         return new PairResult(body.AgentId, body.Token, body.Account ?? "", body.HeartbeatSeconds ?? 30);
     }
 
-    public async Task<HeartbeatResult> HeartbeatAsync(string serverUrl, string token, string state, string name, CancellationToken ct = default)
+    public async Task<HeartbeatResult> HeartbeatAsync(string serverUrl, string token, string state, string name, object? info, CancellationToken ct = default)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{serverUrl}/api/agent/heartbeat")
         {
-            Content = JsonContent.Create(new { state, version = AgentInfo.Version, name }),
+            Content = JsonContent.Create(new { state, version = AgentInfo.Version, name, info }),
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var res = await _http.SendAsync(req, ct);

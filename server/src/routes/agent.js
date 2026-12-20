@@ -8,6 +8,7 @@
 // à l'agent pour l'instant : il ne fait que dire s'il est allumé.
 import { Router } from 'express';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { db, save, findUserById } from '../db.js';
 import { randomToken, sha256, randomId, rateLimit, safeEqual } from '../security.js';
 import { requireAuth } from '../sessions.js';
@@ -19,6 +20,11 @@ const PAIR_MINUTES = 10;
 const HEARTBEAT_SECONDS = 30;
 // Sans nouvelles depuis 2,5 battements, on ne sait plus : « NON DISPONIBLE ».
 const STALE_MS = HEARTBEAT_SECONDS * 2.5 * 1000;
+// Canal temps réel (live.js) : PC connectés en ce moment et avis de changement.
+export const liveMachines = new Set();
+export const machineEvents = new EventEmitter();
+export const notifyUser = (userId) => machineEvents.emit('changed', userId);
+
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans 0/O ni 1/I/L
 
 function pairingCode() {
@@ -30,7 +36,8 @@ const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** État affiché : uniquement ce que l'agent a réellement dit, et quand. */
 export function machineView(m, index, limit) {
-  const fresh = m.lastSeen && Date.now() - m.lastSeen < STALE_MS;
+  const live = liveMachines.has(m.id);
+  const fresh = live || (m.lastSeen && Date.now() - m.lastSeen < STALE_MS);
   let state = 'unavailable';
   if (m.reported === 'online' && fresh) state = 'online';
   else if (m.reported === 'sleeping') state = 'sleeping';
@@ -47,6 +54,8 @@ export function machineView(m, index, limit) {
     // Le réveil à distance n'est pas encore vérifié sur ce matériel (phase 7).
     wake: { possible: false, reason: 'Réveil à distance pas encore configuré' },
     locked: index >= limit, // au-delà de la limite de l'offre (ex. après la fin de Premium)
+    live,
+    info: m.info || null,
   };
 }
 
@@ -86,6 +95,8 @@ agent.delete('/api/account/machines/:id', requireAuth, (req, res) => {
   const before = (user?.machines || []).length;
   if (user) user.machines = (user.machines || []).filter((m) => m.id !== req.params.id);
   save();
+  machineEvents.emit('forgotten', req.params.id);
+  if (user) notifyUser(user.id);
   res.json({ ok: (user?.machines || []).length < before });
 });
 
@@ -120,10 +131,11 @@ agent.post('/api/agent/pair', (req, res) => {
   user.machines = [...(user.machines || []), machine];
   save();
   console.log(`[MySleep] PC relié : « ${machine.name} » au compte ${user.username}`);
+  notifyUser(user.id);
   res.json({ agentId: machine.id, token, account: user.username, heartbeatSeconds: HEARTBEAT_SECONDS });
 });
 
-function findMachineByToken(req) {
+export function findMachineByToken(req) {
   const m = /^Bearer ([A-Za-z0-9_-]{20,})$/.exec(req.headers.authorization || '');
   if (!m) return null;
   const hash = sha256(m[1]);
@@ -132,6 +144,28 @@ function findMachineByToken(req) {
     if (machine) return { user, machine };
   }
   return null;
+}
+
+/** Matériel décrit par l'agent : seulement des textes et nombres courts, en nombre limité. */
+export function sanitizeInfo(info) {
+  if (!info || typeof info !== 'object') return null;
+  const num = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
+  const screens = Array.isArray(info.screens) ? info.screens.slice(0, 6).map((s) => ({
+    width: num(s?.width, 16384), height: num(s?.height, 16384), hz: num(s?.hz, 1000), primary: Boolean(s?.primary),
+  })).filter((s) => s.width && s.height) : [];
+  const network = info.network && typeof info.network === 'object' ? {
+    kind: ['wifi', 'ethernet', 'autre'].includes(info.network.kind) ? info.network.kind : 'autre',
+    adapter: cleanText(info.network.adapter, 80),
+    mbps: num(info.network.mbps, 100000),
+  } : null;
+  return {
+    cpu: cleanText(info.cpu, 80),
+    gpus: Array.isArray(info.gpus) ? info.gpus.slice(0, 4).map((g) => cleanText(g, 80)).filter(Boolean) : [],
+    ramGb: num(info.ramGb, 4096),
+    screens,
+    network,
+    updatedAt: Date.now(),
+  };
 }
 
 agent.post('/api/agent/heartbeat', (req, res) => {
@@ -144,7 +178,9 @@ agent.post('/api/agent/heartbeat', (req, res) => {
   machine.lastSeen = Date.now();
   if (req.body?.version) machine.version = cleanText(req.body.version, 20);
   if (req.body?.name) machine.name = cleanText(req.body.name, 40) || machine.name;
+  if (req.body?.info) machine.info = sanitizeInfo(req.body.info);
   save();
+  notifyUser(user.id);
   const plan = planOf(user);
   const index = user.machines.indexOf(machine);
   res.json({

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config, googleEnabled, mailEnabled } from './config.js';
 import { loadSession } from './sessions.js';
 import { billingEnabled } from './plans.js';
+import { attachLive } from './live.js';
 import { auth } from './routes/auth.js';
 import { account } from './routes/account.js';
 import { agent } from './routes/agent.js';
@@ -94,9 +95,12 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Erreur interne du serveur. Réessaie dans un instant.' });
 });
 
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`\n  MySleep est lancé : ${config.publicUrl}`);
   console.log(`  Connexion Google : ${googleEnabled() ? 'activée' : 'désactivée (GOOGLE_CLIENT_ID manquant)'}`);
   console.log(`  Paiement Premium : ${billingEnabled() ? 'activé (Stripe)' : 'désactivé (clés Stripe manquantes)'}`);
   console.log(`  Envoi d'e-mails  : ${mailEnabled() ? 'activé' : 'désactivé (les codes s’affichent ici)'}\n`);
 });
+
+// Canal temps réel : agent ↔ serveur ↔ navigateur (WebSocket)
+attachLive(server);

@@ -35,6 +35,22 @@ function stateHint(m) {
   return "Relié, mais l'agent ne s'est pas encore manifesté.";
 }
 
+const latency = new Map(); // machineId → texte du dernier test
+
+function describeInfo(info) {
+  if (!info) return '';
+  const parts = [];
+  const screens = info.screens || [];
+  const main = screens.find((x) => x.primary) || screens[0];
+  if (main) parts.push(`Écran ${main.width}×${main.height}${main.hz ? ` à ${main.hz} Hz` : ''}${screens.length > 1 ? ` (+${screens.length - 1})` : ''}`);
+  if (info.gpus?.length) parts.push(info.gpus[0]);
+  if (info.network) {
+    const kind = { wifi: 'Wi-Fi', ethernet: 'Ethernet' }[info.network.kind] || 'Réseau';
+    parts.push(`${kind}${info.network.mbps ? ` ${info.network.mbps} Mb/s` : ''}`);
+  }
+  return parts.join(' · ');
+}
+
 function renderMachine(m) {
   const st = STATES[m.state] || STATES.unavailable;
   const canWake = st.enabled === 'wake' && m.wake?.possible === true;
@@ -51,6 +67,7 @@ function renderMachine(m) {
 
   const li = document.createElement('li');
   li.className = `panel machine machine--${m.state}`;
+  li.dataset.id = m.id;
   li.innerHTML = `
     <span class="machine-art">${pixelSvg('pc', { accent: m.state === 'online' ? 'menthe' : 'reve', size: 72 })}</span>
     <div>
@@ -58,13 +75,22 @@ function renderMachine(m) {
       <p class="machine-state"><i class="dot"></i><span></span></p>
       <p class="hint machine-hint"></p>
       <p class="hint machine-meta"></p>
+      <p class="hint machine-info"></p>
+      <p class="machine-latency" aria-live="polite"></p>
     </div>
     <div class="machine-actions">
       <span class="machine-go"><button class="btn btn--big" type="button" ${enabled ? '' : 'disabled'}></button></span>
+      <button class="btn btn--ghost btn--small" type="button" data-ping hidden>Tester la connexion</button>
       <button class="btn btn--ghost btn--small" type="button" data-hold-label="Maintiens pour oublier…">Oublier ce PC</button>
     </div>`;
   li.querySelector('h2').textContent = m.name;
   li.querySelector('.machine-state span').textContent = st.label + (m.locked ? ' · EN PAUSE' : '');
+  if (m.live) li.querySelector('.machine-state').insertAdjacentHTML('beforeend', '<span class="badge badge--live" data-tip="Connexion permanente avec le PC : l’état change ici en direct">Temps réel</span>');
+  li.querySelector('.machine-info').textContent = describeInfo(m.info);
+  li.querySelector('.machine-latency').textContent = latency.get(m.id) || '';
+  const ping = li.querySelector('[data-ping]');
+  ping.hidden = !(m.live && m.state === 'online');
+  ping.addEventListener('click', () => testConnection(m, li));
   li.querySelector('.machine-hint').textContent = stateHint(m);
   li.querySelector('.machine-meta').textContent = [m.os, m.version && `agent ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
   li.querySelector('.machine-go button').textContent = button;
@@ -80,10 +106,11 @@ function renderMachine(m) {
 }
 
 let lastCount = null;
-let info = { limit: 1 };
 async function loadMachines() {
-  const data = await get('/api/account/machines');
-  info = data;
+  showMachines(await get('/api/account/machines'));
+}
+
+function showMachines(data) {
   const list = data.machines;
   $('#no-machine').hidden = list.length > 0;
   const ul = $('#machine-list');
@@ -96,6 +123,54 @@ async function loadMachines() {
   }
   lastCount = list.length;
   return list;
+}
+
+/* ---------- Canal temps réel ---------- */
+let live = null;
+const pingStarts = new Map(); // nonce → { t0, machineId }
+
+function connectLive(onFirst) {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`);
+  let opened = false;
+  ws.addEventListener('open', () => { opened = true; live = ws; });
+  ws.addEventListener('message', (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    if (msg.type === 'machines') { showMachines(msg); onFirst?.(); onFirst = null; }
+    if (msg.type === 'ping-result') onPingResult(msg);
+  });
+  ws.addEventListener('close', (e) => {
+    live = null;
+    if (e.code === 4401) { location.href = '/login.html'; return; }
+    // Reconnexion douce ; en attendant, on recharge la liste de temps en temps.
+    setTimeout(() => connectLive(null), opened ? 2000 : 15000);
+  });
+}
+
+function testConnection(m, li) {
+  if (!live) { toast('Connexion temps réel indisponible, réessaie dans un instant.', 'error'); return; }
+  const nonce = Math.random().toString(36).slice(2);
+  pingStarts.set(nonce, { t0: performance.now(), machineId: m.id });
+  latency.set(m.id, 'Test en cours…');
+  li.querySelector('.machine-latency').textContent = 'Test en cours…';
+  live.send(JSON.stringify({ type: 'ping', machineId: m.id, nonce }));
+}
+
+function onPingResult(msg) {
+  const start = pingStarts.get(msg.nonce);
+  pingStarts.delete(msg.nonce);
+  let text;
+  if (msg.ok && start) {
+    const ms = Math.round(performance.now() - start.t0);
+    const verdict = ms < 60 ? 'excellent' : ms < 120 ? 'bon' : ms < 250 ? 'moyen' : 'lent';
+    text = `Aller-retour navigateur → serveur → PC : ${ms} ms (${verdict})`;
+  } else {
+    text = msg.error || 'Le test a échoué.';
+  }
+  latency.set(msg.machineId, text);
+  document.querySelectorAll('#machine-list .machine').forEach((li) => {
+    if (li.dataset.id === msg.machineId) li.querySelector('.machine-latency').textContent = text;
+  });
 }
 
 /* ---------- Relier un PC ---------- */
@@ -180,8 +255,9 @@ async function main() {
   } catch (err) {
     if (!handleAuthError(err)) toast(err.message, 'error');
   }
-  // L'état vient des battements de cœur de l'agent (toutes les 30 s) : on rafraîchit régulièrement.
-  setInterval(() => { if (!document.hidden) loadMachines().catch(() => {}); }, 15000);
+  // Mises à jour en direct ; si le canal temps réel est coupé, on recharge toutes les 15 s.
+  connectLive();
+  setInterval(() => { if (!document.hidden && !live) loadMachines().catch(() => {}); }, 15000);
 }
 
 main();

@@ -11,7 +11,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>MySleepAgent</AssemblyName>
     <RootNamespace>MySleep.Agent</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>MySleep Agent</Product>
     <Company>MySleep</Company>
     <Description>Agent MySleep : relie ce PC à ton compte MySleep.</Description>
@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- DPAPI : chiffre le jeton du PC avec la session Windows de l'utilisateur. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <!-- WMI : nom de la carte graphique -->
+    <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
 
 </Project>
