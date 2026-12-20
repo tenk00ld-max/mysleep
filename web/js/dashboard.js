@@ -91,7 +91,7 @@ function renderMachine(m) {
   li.querySelector('.machine-latency').textContent = latency.get(m.id) || '';
   const ping = li.querySelector('[data-ping]');
   ping.hidden = !(m.live && m.state === 'online');
-  ping.addEventListener('click', () => testConnection(m, li));
+  ping.addEventListener('click', () => testConnection(m));
   li.querySelector('.machine-hint').textContent = stateHint(m);
   renderWake(m, li.querySelector('.wake-box'));
   li.querySelector('.machine-meta').textContent = [m.os, m.version && `agent ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
@@ -155,30 +155,62 @@ function connectLive(onFirst) {
   });
 }
 
-function testConnection(m, li) {
-  if (!live) { toast('Connexion temps réel indisponible, réessaie dans un instant.', 'error'); return; }
-  const nonce = Math.random().toString(36).slice(2);
-  pingStarts.set(nonce, { t0: performance.now(), machineId: m.id });
-  latency.set(m.id, 'Test en cours…');
-  li.querySelector('.machine-latency').textContent = 'Test en cours…';
-  live.send(JSON.stringify({ type: 'ping', machineId: m.id, nonce }));
+// Le test passe par le serveur (navigateur → serveur → PC → serveur → navigateur) : ce n'est PAS
+// le chemin d'une session, qui va en direct entre le navigateur et le PC quand c'est possible.
+// On fait 3 mesures (la première peut être plus lente) et on sépare les deux moitiés du trajet.
+const PING_ROUNDS = 3;
+const pingRuns = new Map(); // machineId → { totals: [], pcs: [] }
+
+function setLatencyText(machineId, text) {
+  latency.set(machineId, text);
+  document.querySelectorAll('#machine-list .machine').forEach((li) => {
+    if (li.dataset.id === machineId) li.querySelector('.machine-latency').textContent = text;
+  });
 }
+
+function sendPing(machineId) {
+  const nonce = Math.random().toString(36).slice(2);
+  pingStarts.set(nonce, { t0: performance.now(), machineId });
+  live.send(JSON.stringify({ type: 'ping', machineId, nonce }));
+}
+
+function testConnection(m) {
+  if (!live) { toast('Connexion temps réel indisponible, réessaie dans un instant.', 'error'); return; }
+  if (pingRuns.has(m.id)) return; // test déjà en cours
+  pingRuns.set(m.id, { totals: [], pcs: [] });
+  setLatencyText(m.id, 'Test en cours…');
+  sendPing(m.id);
+}
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
 function onPingResult(msg) {
   const start = pingStarts.get(msg.nonce);
   pingStarts.delete(msg.nonce);
-  let text;
-  if (msg.ok && start) {
-    const ms = Math.round(performance.now() - start.t0);
-    const verdict = ms < 60 ? 'excellent' : ms < 120 ? 'bon' : ms < 250 ? 'moyen' : 'lent';
-    text = `Aller-retour navigateur → serveur → PC : ${ms} ms (${verdict})`;
-  } else {
-    text = msg.error || 'Le test a échoué.';
+  const run = pingRuns.get(msg.machineId);
+  if (!msg.ok || !start || !run) {
+    pingRuns.delete(msg.machineId);
+    setLatencyText(msg.machineId, msg.error || 'Le test a échoué.');
+    return;
   }
-  latency.set(msg.machineId, text);
-  document.querySelectorAll('#machine-list .machine').forEach((li) => {
-    if (li.dataset.id === msg.machineId) li.querySelector('.machine-latency').textContent = text;
-  });
+  run.totals.push(performance.now() - start.t0);
+  if (typeof msg.pcMs === 'number') run.pcs.push(msg.pcMs);
+  if (run.totals.length < PING_ROUNDS) { sendPing(msg.machineId); return; }
+  pingRuns.delete(msg.machineId);
+
+  const total = Math.round(median(run.totals));
+  if (run.pcs.length < PING_ROUNDS) { // ancien serveur sans le détail
+    setLatencyText(msg.machineId, `Aller-retour via le serveur : ${total} ms.`);
+    return;
+  }
+  const pc = Math.round(median(run.pcs));
+  const you = Math.max(0, total - pc);
+  const verdict = (ms) => (ms < 60 ? 'rapide' : ms < 150 ? 'correct' : ms < 300 ? 'lent' : 'très lent');
+  let text = `Toi ↔ serveur : ${you} ms (${verdict(you)}) · Serveur ↔ PC : ${pc} ms (${verdict(pc)}). `;
+  if (pc >= 150 && pc > you) text += 'La connexion du PC est la partie lente (Wi-Fi faible, box chargée ou envoi saturé ?). ';
+  else if (you >= 150 && you > pc) text += 'Ta connexion est la partie lente. ';
+  text += 'Une session passe en direct entre toi et le PC quand c’est possible, sans ce détour par le serveur.';
+  setLatencyText(msg.machineId, text);
 }
 
 /* ---------- Réveil à distance (phase 8) ---------- */

@@ -110,7 +110,8 @@ function onAgent(ws, user, machine, ip) {
       if (p && p.machineId === machine.id) {
         clearTimeout(p.timer);
         pendingPings.delete(msg.id);
-        send(p.browser, { type: 'ping-result', machineId: machine.id, ok: true, nonce: p.nonce });
+        // pcMs : la part serveur ↔ PC, pour que le navigateur sépare les deux moitiés du trajet.
+        send(p.browser, { type: 'ping-result', machineId: machine.id, ok: true, nonce: p.nonce, pcMs: Math.round(performance.now() - p.sentAt) });
       }
     }
   });
@@ -159,7 +160,7 @@ function onBrowser(ws, session) {
 
 function onBrowserPing(ws, userId, msg) {
   if (typeof msg.machineId !== 'string') return;
-  if (!rateLimit(`live-ping:${userId}`, 20, 60_000)) {
+  if (!rateLimit(`live-ping:${userId}`, 30, 60_000)) {
     send(ws, { type: 'ping-result', machineId: msg.machineId, ok: false, error: 'Trop de tests, attends une minute.' });
     return;
   }
@@ -174,7 +175,7 @@ function onBrowserPing(ws, userId, msg) {
     pendingPings.delete(id);
     send(ws, { type: 'ping-result', machineId: msg.machineId, ok: false, error: 'Le PC ne répond pas (5 s).', nonce });
   }, 5000);
-  pendingPings.set(id, { browser: ws, machineId: msg.machineId, timer, nonce });
+  pendingPings.set(id, { browser: ws, machineId: msg.machineId, timer, nonce, sentAt: performance.now() });
   send(a.ws, { type: 'ping', id });
 }
 
