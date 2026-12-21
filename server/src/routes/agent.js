@@ -143,6 +143,21 @@ agent.post('/api/agent/pair', (req, res) => {
   res.json({ agentId: machine.id, token, account: user.username, heartbeatSeconds: HEARTBEAT_SECONDS });
 });
 
+// Délier depuis le PC lui-même : le jeton est révoqué tout de suite (le PC disparaît du compte),
+// la connexion temps réel est fermée et la session en cours s'arrête. Sans ça, un PC « délié »
+// localement restait joignable avec son ancien jeton.
+agent.post('/api/agent/unpair', (req, res) => {
+  const found = findMachineByToken(req);
+  if (!found) return res.json({ ok: true, already: true }); // déjà oublié : rien à faire
+  const { user, machine } = found;
+  user.machines = (user.machines || []).filter((m) => m !== machine);
+  save();
+  console.log(`[MySleep] PC délié depuis le PC : « ${machine.name} » (compte ${user.username})`);
+  machineEvents.emit('forgotten', machine.id);
+  notifyUser(user.id);
+  res.json({ ok: true });
+});
+
 export function findMachineByToken(req) {
   const m = /^Bearer ([A-Za-z0-9_-]{20,})$/.exec(req.headers.authorization || '');
   if (!m) return null;

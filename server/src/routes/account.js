@@ -39,6 +39,7 @@ const publicUser = (u) => ({
   recoveryLeft: u.totp.recovery.length,
   profile: u.profile,
   plan: planOf(u),
+  alerts: { connections: u.alerts?.connections !== false },
 });
 
 account.get('/api/account/me', (req, res) => {
@@ -96,6 +97,7 @@ account.patch('/api/account/profile', (req, res) => {
     if (other && other.id !== u.id) return res.status(400).json({ error: 'Ce pseudo est déjà pris.', field: 'username' });
     u.username = name;
   }
+  if (b.alertConnections !== undefined) u.alerts = { ...(u.alerts || {}), connections: Boolean(b.alertConnections) };
   u.profile = p;
   save();
   res.json({ user: publicUser(u) });

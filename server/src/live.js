@@ -20,6 +20,7 @@ import { iceServersFor } from './ice.js';
 import { recordConnection, finishConnection } from './connections.js';
 import { capabilities, WAKE_TEST_DELAY_S, WOL_PACKET_AFTER_MS, WAKING_MS } from './wake.js';
 import { config } from './config.js';
+import { sendConnectionAlert } from './mailer.js';
 import {
   findMachineByToken, liveMachines, machineEvents, machineView, sanitizeInfo, relayFor,
 } from './routes/agent.js';
@@ -35,7 +36,7 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const PROFILES = ['eco', 'equilibre', 'fluide', 'max'];
 
 function send(ws, msg) {
-  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
 function parse(data) {
@@ -57,6 +58,8 @@ function pushMachines(userId) {
 }
 machineEvents.on('changed', pushMachines);
 machineEvents.on('forgotten', (machineId) => {
+  // PC oublié (depuis le site ou depuis le PC) : toute session en cours s'arrête immédiatement.
+  for (const r of [...remoteSessions.values()]) if (r.machineId === machineId) endRemote(r, 'pc-oublié');
   const a = agents.get(machineId);
   if (a) { send(a.ws, { type: 'bye', reason: 'unpaired' }); a.ws.close(4001, 'unpaired'); }
 });
@@ -148,14 +151,37 @@ function onBrowser(ws, session) {
       console.error('Session à distance :', err);
       send(ws, { type: 'session-error', error: 'Erreur du serveur.' });
     });
+    if (msg.type === 'session-resume') return resumeRemote(ws, userId, msg);
     if (['rtc-answer', 'rtc-ice', 'session-stop'].includes(msg.type)) return onBrowserSessionMessage(ws, msg);
     if (['wake-diagnose', 'wake-test', 'wake-now', 'wake-schedule', 'wake-cancel'].includes(msg.type)) return onBrowserWake(ws, userId, msg);
   });
   ws.on('close', () => {
-    for (const r of [...remoteSessions.values()]) if (r.browser === ws) endRemote(r, 'navigateur-fermé');
+    // Le lien navigateur ↔ serveur a sauté, mais l'image passe en direct entre le navigateur et le PC :
+    // on laisse 20 s à la page pour se reconnecter et reprendre la même session (session-resume).
+    for (const r of [...remoteSessions.values()]) {
+      if (r.browser !== ws) continue;
+      if (!r.connected) { endRemote(r, 'navigateur-fermé'); continue; }
+      r.browser = null;
+      r.orphanTimer = setTimeout(() => endRemote(r, 'navigateur-fermé'), RESUME_GRACE_MS);
+    }
     browsers.get(userId)?.delete(ws);
     if (!browsers.get(userId)?.size) browsers.delete(userId);
   });
+}
+
+const RESUME_GRACE_MS = 20_000;
+
+/** La page revient après une coupure du lien avec le serveur : même compte, même session, rien d'autre. */
+function resumeRemote(ws, userId, msg) {
+  const r = typeof msg.sessionId === 'string' ? remoteSessions.get(msg.sessionId) : null;
+  if (!r || r.userId !== userId || r.browser) {
+    send(ws, { type: 'session-ended', sessionId: msg.sessionId, reason: 'navigateur-fermé' });
+    return;
+  }
+  clearTimeout(r.orphanTimer);
+  r.orphanTimer = null;
+  r.browser = ws;
+  send(ws, { type: 'session-resumed', sessionId: r.id });
 }
 
 function onBrowserPing(ws, userId, msg) {
@@ -405,7 +431,7 @@ async function startRemote(ws, session, msg) {
   const id = randomId();
   const device = deviceName(ws.userAgent);
   const r = {
-    id, userId, machineId: machine.id, browser: ws, connected: false,
+    id, userId, machineId: machine.id, browser: ws, connected: false, ip: ws.ip,
     record: recordConnection({
       id, userId, machineId: machine.id, machineName: machine.name, device,
       startedAt: Date.now(), relay, profile,
@@ -451,6 +477,7 @@ function onAgentSessionMessage(machineId, msg) {
     r.connected = true;
     r.record.connectedAt = Date.now();
     save();
+    alertOwner(r);
     return;
   }
   if (msg.type === 'rtc-offer' && typeof msg.sdp === 'string' && msg.sdp.length < 20_000) {
@@ -460,11 +487,24 @@ function onAgentSessionMessage(machineId, msg) {
   }
 }
 
+/**
+ * E-mail au propriétaire à chaque connexion réussie à un de ses PC (désactivable dans le profil).
+ * Au plus un par PC toutes les 15 minutes : une reconnexion après une coupure ne renvoie pas d'e-mail.
+ */
+function alertOwner(r) {
+  const user = findUserById(r.userId);
+  if (!user?.email || user.alerts?.connections === false) return;
+  if (!rateLimit(`alert-connexion:${r.machineId}`, 1, 15 * 60_000)) return;
+  sendConnectionAlert(user.email, { machine: r.record.machineName, device: r.record.device, ip: r.ip, at: r.record.connectedAt })
+    .catch((err) => console.error(`[MySleep] Alerte de connexion non envoyée : ${err.message}`));
+}
+
 function endRemote(r, reason, tellAgent = true) {
   if (!remoteSessions.has(r.id)) return;
   remoteSessions.delete(r.id);
   clearTimeout(r.timer);
   clearTimeout(r.connectTimer);
+  clearTimeout(r.orphanTimer);
   finishConnection(r.record, reason);
   send(r.browser, { type: 'session-ended', sessionId: r.id, reason });
   if (tellAgent) {
@@ -529,6 +569,8 @@ export function attachLive(server) {
         ws.alive = true;
         ws.session = session;
         ws.userAgent = String(req.headers['user-agent'] || '').slice(0, 300);
+        const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+        ws.ip = (forwarded || req.socket.remoteAddress || '').replace(/^::ffff:/, '').slice(0, 64);
         onBrowser(ws, session);
       });
     }

@@ -48,6 +48,15 @@ internal sealed class ServerClient : IDisposable
         return new HeartbeatResult(body.Account ?? "", body.Plan ?? "free", body.Locked ?? false, body.HeartbeatSeconds ?? 30);
     }
 
+    /// <summary>Prévient le site que ce PC se délie : son jeton est révoqué tout de suite.</summary>
+    public async Task UnpairAsync(string serverUrl, string token, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{serverUrl}/api/agent/unpair") { Content = JsonContent.Create(new { }) };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode) throw new ServerException($"Erreur {(int)res.StatusCode}", res.StatusCode, null);
+    }
+
     private static async Task<ServerBody> ReadAsync(HttpResponseMessage res, CancellationToken ct)
     {
         try

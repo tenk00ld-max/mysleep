@@ -54,6 +54,14 @@ internal static class SystemHelper
             {
                 banner = new SessionPanel(viewer, host.Controls, () => host.Kick(), () => host.StopAll("coupée-sur-le-pc"));
                 banner.Show();
+                // Prévenir la personne devant le PC : son + notification Windows (en plus du panneau).
+                System.Media.SystemSounds.Exclamation.Play();
+                var note = new NotifyIcon { Icon = SystemIcons.Information, Visible = true, Text = "MySleep" };
+                note.ShowBalloonTip(10000, "Quelqu'un est connecté à ce PC",
+                    $"{viewer} vient d'ouvrir une session à distance. Le panneau MySleep permet de couper la souris, le clavier ou de l'expulser.",
+                    ToolTipIcon.Warning);
+                _ = Task.Delay(15000).ContinueWith(_ => ui.Post(__ => { note.Visible = false; note.Dispose(); }, null));
+                Log.Info($"Session à distance ouverte par {viewer}");
             }
             catch (Exception ex) { Log.Warn($"Bandeau impossible : {ex.Message}"); }
         }, null);

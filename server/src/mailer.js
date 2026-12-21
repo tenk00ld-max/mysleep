@@ -1,4 +1,4 @@
-// Envoi des e-mails (code de vérification).
+// Envoi des e-mails (code de vérification, alerte de connexion à un PC).
 // - BREVO_API_KEY + MAIL_FROM : envoi par l'API HTTPS de Brevo (marche sur Render gratuit).
 // - sinon SMTP_HOST… : envoi SMTP classique (bloqué sur Render gratuit).
 // - sinon : le code est affiché dans la console du serveur (mode développement).
@@ -56,7 +56,38 @@ export async function sendVerificationCode(email, code) {
     console.log(`\n  [MySleep] Aucun envoi d'e-mail configuré : code de vérification pour ${email} → ${code}\n`);
     return { delivered: false };
   }
-  const msg = message(code);
+  return deliver(email, message(code));
+}
+
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** Alerte : quelqu'un vient d'ouvrir une session sur un PC du compte. */
+export async function sendConnectionAlert(email, { machine, device, ip, at }) {
+  const when = new Date(at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
+  const settings = `${config.publicUrl}/app/profile.html#securite`;
+  const msg = {
+    subject: `Connexion à ton PC « ${machine} »`,
+    text: `Bonjour,\n\nQuelqu'un vient de se connecter à ton PC « ${machine} » avec ton compte MySleep.\n\n`
+      + `Quand : ${when} (heure de Paris)\nAppareil : ${device}\nAdresse IP : ${ip || 'inconnue'}\n\n`
+      + `C'est toi ? Tout va bien, rien à faire.\n`
+      + `Ce n'est pas toi ? Change ton mot de passe et clique « Déconnecter tous les appareils » : ${settings}\n\n`
+      + `Tu peux couper ces e-mails dans ton profil.\n\nZzz… MySleep`,
+    html: `<div style="font-family:sans-serif;background:#0d0e1a;color:#e6e8f5;padding:24px">
+      <p>Quelqu'un vient de se connecter à ton PC <b style="color:#f2e7a6">« ${escapeHtml(machine)} »</b> avec ton compte MySleep.</p>
+      <p style="line-height:1.7">Quand : ${escapeHtml(when)} (heure de Paris)<br>Appareil : ${escapeHtml(device)}<br>Adresse IP : ${escapeHtml(ip || 'inconnue')}</p>
+      <p>C'est toi ? Tout va bien, rien à faire.</p>
+      <p><b>Ce n'est pas toi ?</b> Change ton mot de passe et clique « Déconnecter tous les appareils » :<br>
+      <a style="color:#9aa6ff" href="${escapeHtml(settings)}">${escapeHtml(settings)}</a></p>
+      <p style="color:#9aa6ff">Tu peux couper ces e-mails dans ton profil. Zzz… MySleep</p></div>`,
+  };
+  if (!mailEnabled()) {
+    console.log(`  [MySleep] Alerte de connexion pour ${email} : « ${machine} » depuis ${device} (${ip || '?'})`);
+    return { delivered: false };
+  }
+  return deliver(email, msg);
+}
+
+async function deliver(email, msg) {
   if (config.brevo.apiKey && config.brevo.from) {
     await sendWithBrevo(email, msg);
   } else {

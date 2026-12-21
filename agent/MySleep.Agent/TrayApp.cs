@@ -256,6 +256,12 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         // Panneau sur l'écran : couper souris/clavier, expulser, terminer (voir SessionPanel).
         _banner = new SessionPanel(viewer, _sessions.Controls, () => _sessions.Kick(), () => _sessions.StopAll("coupée-sur-le-pc"));
         _banner.Show();
+        // Toujours prévenir la personne devant le PC (ex. le PC d'un ami) : son + notification Windows.
+        System.Media.SystemSounds.Exclamation.Play();
+        Balloon(10000, "Quelqu'un est connecté à ce PC",
+            $"{viewer} vient d'ouvrir une session à distance. Le panneau MySleep permet de couper la souris, le clavier ou de l'expulser.",
+            ToolTipIcon.Warning, ShowMainWindow);
+        Log.Info($"Session à distance ouverte par {viewer}");
     }
 
     /// <summary>Le site ne reconnaît plus ce PC (oublié depuis la page Mes PC).</summary>
@@ -370,17 +376,42 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
         }
     }
 
-    private void Unpair()
+    private async void Unpair()
     {
         var answer = MessageBox.Show(
-            "Délier ce PC ? Il n'enverra plus son état au site. Pense aussi à l'oublier depuis la page Mes PC.",
+            "Délier ce PC ? Il sera retiré de ton compte : plus personne ne pourra s'y connecter tant qu'il n'est pas relié à nouveau.",
             "MySleep Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (answer != DialogResult.Yes) return;
+
+        // 1. Plus aucune session, tout de suite.
+        _sessions.StopAll("pc-oublié");
+        // 2. Le site révoque le jeton (le PC disparaît du compte) : même un ancien jeton recopié ne sert plus à rien.
+        var server = _config.ServerUrl;
+        var token = _config.GetToken();
+        var revoked = false;
+        if (!string.IsNullOrEmpty(server) && token != null)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _client.UnpairAsync(server, token, timeout.Token);
+                revoked = true;
+            }
+            catch (Exception ex) { Log.Warn($"Le site n'a pas pu être prévenu du déliement : {ex.Message}"); }
+        }
+        // 3. On oublie la liaison ici et on coupe la connexion temps réel déjà ouverte.
         if (Service.MySleepService.Manages()) RunElevated("--leave-service");
         _config.Forget();
-        Log.Info("PC délié localement");
+        _live.Disconnect();
+        Log.Info(revoked ? "PC délié (jeton révoqué par le site)" : "PC délié localement (site injoignable)");
         RefreshMenu();
         SetStatus("Ce PC n'est pas relié", PixelIcon.Rose);
+        PushState();
+        if (!revoked)
+            MessageBox.Show(
+                "Ce PC ne se connecte plus au site, mais le site n'a pas pu être prévenu (pas d'Internet ?).\n\n" +
+                "Pour être sûr, retire-le aussi depuis la page « Mes PC » du site.",
+                "MySleep Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     // ---------- Affichage ----------
@@ -596,7 +627,7 @@ internal sealed class TrayApp : ApplicationContext, ILiveHandler
             }
             case "open-site": OpenSite(); break;
             case "open-log": OpenPath(File.Exists(Log.CurrentFile) ? Log.CurrentFile : Log.Folder); break;
-            case "unpair": Unpair(); PushState(); break;
+            case "unpair": Unpair(); break;
             case "set-accept": if (Has("value")) _accept.Checked = Flag("value"); break;
             case "set-autostart": if (Has("value")) { SafeAutostart(Flag("value")); PushState(); } break;
             case "set-service":

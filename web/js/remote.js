@@ -29,10 +29,15 @@ const REASONS = {
   'non-disponible': "L'agent de ce PC est trop ancien pour le bureau à distance. Mets-le à jour.",
   'fermée': 'Connexion fermée.',
   'coupée-sur-le-pc': 'La personne devant le PC a mis fin à la session.',
+  'pc-oublié': "Ce PC a été retiré du compte (délié depuis le PC ou oublié depuis le site). Il faut le relier à nouveau pour s'y connecter.",
   'expulsée': 'La personne devant le PC t’a déconnecté. Tu pourras te reconnecter dans quelques minutes.',
 };
 
+// Fins « accidentelles » : on se reconnecte tout seul. Les autres (expulsé, PC oublié, durée…) jamais.
+const TRANSIENT = new Set(['pc-déconnecté', 'canal-coupé', 'erreur-agent', 'fermée', 'navigateur-fermé', 'connexion-impossible']);
+
 let live = null;
+let offlineRetries = 0;
 let pc = null;
 let channel = null;
 let fast = null; // canal sans renvoi : souris + mesure du délai
@@ -66,11 +71,46 @@ function openLive() {
       onSignal(msg).catch((err) => console.error(err));
     });
     ws.addEventListener('close', (e) => {
+      if (live !== ws) return; // ancienne connexion déjà remplacée
       live = null;
       if (e.code === 4401) { location.href = '/login.html'; return; }
-      if (!ended && sessionId) finish('Le lien avec le serveur MySleep est coupé.', true);
+      if (ended || !sessionId) return;
+      // L'image passe en direct avec le PC : on garde la session et on rouvre le lien avec le serveur.
+      if (gotFirstFrame && pc?.connectionState === 'connected') resumeLive();
+      else finish('Le lien avec le serveur MySleep est coupé.', true, { auto: true });
     });
   });
+}
+
+/* Coupure du lien avec le serveur pendant une session : nouvelles tentatives pendant ~18 s,
+   puis on reprend la même session (le serveur la garde 20 s). La vidéo continue pendant ce temps. */
+async function resumeLive() {
+  toast('Lien avec le serveur coupé, reconnexion… (l’image continue)', 'error');
+  for (let i = 0; i < 9 && !ended; i++) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 500 : 2000));
+    try {
+      await openLive();
+      send({ type: 'session-resume', sessionId });
+      return;
+    } catch { /* on réessaie */ }
+  }
+  finish('Le lien avec le serveur MySleep est coupé.', true, { auto: true });
+}
+
+/* Reconnexion automatique : au plus 3 fois en 3 minutes, pour ne jamais boucler sans fin. */
+const AUTO_KEY = 'ms-auto-reconnect';
+function autoReconnectAllowed() {
+  const now = Date.now();
+  let tries = [];
+  try { tries = JSON.parse(sessionStorage.getItem(AUTO_KEY) || '[]').filter((t) => now - t < 180_000); } catch { tries = []; }
+  if (tries.length >= 3) return false;
+  tries.push(now);
+  sessionStorage.setItem(AUTO_KEY, JSON.stringify(tries));
+  return true;
+}
+
+function justAutoReconnected() {
+  try { return JSON.parse(sessionStorage.getItem(AUTO_KEY) || '[]').some((t) => Date.now() - t < 60_000); } catch { return false; }
 }
 
 async function onSignal(msg) {
@@ -80,6 +120,12 @@ async function onSignal(msg) {
     return;
   }
   if (msg.type === 'session-error' && !sessionId) {
+    // PC pas (encore) joignable, par ex. son agent se reconnecte après une coupure : on réessaie 30 s.
+    if (msg.code === 'offline' && justAutoReconnected() && offlineRetries++ < 10) {
+      overlay('Connexion en cours…', 'Le PC se reconnecte à MySleep…');
+      setTimeout(() => send({ type: 'session-start', machineId, profile: $('#quality').value }), 3000);
+      return;
+    }
     finish(msg.error, msg.code !== 'locked');
     return;
   }
@@ -102,8 +148,11 @@ async function onSignal(msg) {
     overlay('Connexion en cours…', 'Liaison chiffrée avec le PC…');
   } else if (msg.type === 'rtc-ice' && msg.candidate?.candidate) {
     try { await pc.addIceCandidate(msg.candidate); } catch (err) { console.warn('ICE', err); }
+  } else if (msg.type === 'session-resumed') {
+    toast('Reconnecté.', 'ok');
   } else if (msg.type === 'session-ended') {
-    finish(REASONS[msg.reason] || `Session terminée (${msg.reason}).`, msg.reason !== 'arrêtée');
+    finish(REASONS[msg.reason] || `Session terminée (${msg.reason}).`, !['arrêtée', 'pc-oublié'].includes(msg.reason),
+      { auto: TRANSIENT.has(msg.reason) });
   }
 }
 
@@ -137,7 +186,7 @@ function createPeer(iceServers) {
     });
   });
   pc.addEventListener('connectionstatechange', () => {
-    if (pc.connectionState === 'failed') finish(REASONS['connexion-impossible'], true);
+    if (pc.connectionState === 'failed') finish(REASONS['connexion-impossible'], true, { auto: gotFirstFrame });
   });
 }
 
@@ -152,9 +201,15 @@ video.addEventListener('loadeddata', () => {
   setTimeout(() => closeBar(), 4000);
 });
 
-function finish(text, retry = false) {
+function finish(text, retry = false, { auto = false } = {}) {
   if (ended) return;
   ended = true;
+  // Session qui marchait et coupure accidentelle : on relance tout seul, sans avoir à rafraîchir.
+  if (auto && retry && gotFirstFrame && autoReconnectAllowed()) {
+    setTimeout(() => location.reload(), 1500);
+    text = `${text} Reconnexion automatique…`;
+    retry = false;
+  }
   stopStatsLoop();
   releaseAll();
   exitGameMode();

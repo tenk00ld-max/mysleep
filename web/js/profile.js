@@ -320,6 +320,24 @@ function initPreferences() {
 }
 
 /* ---------- Démarrage ---------- */
+/* ---------- Alertes de connexion (e-mail à chaque session sur un de mes PC) ---------- */
+function initConnectionAlerts() {
+  const sw = $('#alert-connections');
+  sw.setAttribute('aria-checked', String(user.alerts?.connections !== false));
+  sw.addEventListener('click', async () => {
+    const next = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', String(next));
+    try {
+      const res = await patch('/api/account/profile', { alertConnections: next });
+      user = res.user;
+      toast(next ? 'Tu recevras un e-mail à chaque connexion.' : 'Plus d’e-mail à chaque connexion.');
+    } catch (err) {
+      sw.setAttribute('aria-checked', String(!next));
+      toast(err.message, 'error');
+    }
+  });
+}
+
 async function main() {
   initPublicShell();
   initPasswordToggles();
@@ -335,6 +353,7 @@ async function main() {
 
   buildChoices();
   renderPlan();
+  initConnectionAlerts();
   $('#displayName').value = user.profile.displayName;
   $('#username').value = user.username;
   $('#bio').value = user.profile.bio;
