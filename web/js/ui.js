@@ -160,7 +160,7 @@ function showSignedIn() {
       a.setAttribute('href', '/app/dashboard.html');
       if (a.dataset.btn) return; // bouton Start de la console : seul le lien change
       const icon = a.querySelector('.btn-icon');
-      a.textContent = login ? 'Mes PC' : 'Mon espace';
+      a.textContent = login ? 'Mes appareils' : 'Mon espace';
       if (icon) a.prepend(icon);
     });
   }).catch(() => { /* hors ligne : on garde les liens d'origine */ });
@@ -187,8 +187,8 @@ export function initPublicShell() {
 }
 
 const SEARCH_ENTRIES = [
-  { label: 'Mes PC', hint: 'Tableau de bord', href: '/app/dashboard.html', keywords: 'accueil ordinateur machine' },
-  { label: "Installer l'agent", hint: 'Télécharger', href: '/app/download.html', keywords: 'telecharger windows programme' },
+  { label: 'Mes appareils', hint: 'Tableau de bord', href: '/app/dashboard.html', keywords: 'accueil ordinateur machine pc telephone' },
+  { label: 'Installer MySleep', hint: 'Windows, Mac, Linux, Android', href: '/app/download.html', keywords: 'telecharger windows programme agent android telephone apk mac linux chromebook iphone' },
   { label: 'Profil', hint: 'Avatar, couleur, bio', href: '/app/profile.html#profil', keywords: 'avatar pseudo nom couleur' },
   { label: 'Sécurité', hint: 'Mot de passe, A2F', href: '/app/profile.html#securite', keywords: 'mot de passe a2f double authentification 2fa' },
   { label: 'Sessions actives', hint: 'Appareils connectés', href: '/app/profile.html#sessions', keywords: 'appareils deconnecter' },

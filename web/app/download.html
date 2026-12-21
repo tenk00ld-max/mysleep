@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="../js/boot.js"></script>
-  <title>Installer l'agent, MySleep</title>
+  <title>Installer MySleep</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,8 +20,8 @@
         <span class="zzz" aria-hidden="true"><span></span><span></span><span></span></span>
       </a>
       <nav class="site-nav app-nav" aria-label="Espace MySleep">
-        <a href="dashboard.html">Mes PC</a>
-        <a href="download.html">Installer l'agent</a>
+        <a href="dashboard.html">Mes appareils</a>
+        <a href="download.html">Installer</a>
         <a href="profile.html">Profil</a>
       </nav>
       <div class="header-tools">
@@ -55,17 +55,33 @@
     <div class="wrap">
       <div class="page-head">
         <div>
-          <h1>Installer l'agent</h1>
-          <p>L'agent est le petit programme qui permet à MySleep de voir et piloter ton PC Windows.</p>
+          <h1>Installer MySleep</h1>
+          <p>Choisis ton appareil. <span class="hint" id="os-guess"></span></p>
         </div>
       </div>
 
-      <div class="stack">
+      <div class="os-picker" role="tablist" aria-label="Système">
+        <button type="button" role="tab" class="os-tab" id="tab-windows" data-os="windows" aria-controls="os-windows" aria-selected="true">
+          <span data-art="pc" data-accent="reve" data-size="44"></span><b>Windows</b><small>contrôlable à distance</small>
+        </button>
+        <button type="button" role="tab" class="os-tab" id="tab-android" data-os="android" aria-controls="os-android" aria-selected="false">
+          <span data-art="tel" data-accent="menthe" data-size="44"></span><b>Android</b><small>contrôlable à distance</small>
+        </button>
+        <button type="button" role="tab" class="os-tab" id="tab-mac" data-os="mac" aria-controls="os-mac" aria-selected="false">
+          <span data-art="pc" data-accent="aurore" data-size="44"></span><b>Mac</b><small>navigateur seulement</small>
+        </button>
+        <button type="button" role="tab" class="os-tab" id="tab-linux" data-os="linux" aria-controls="os-linux" aria-selected="false">
+          <span data-art="pc" data-accent="lune" data-size="44"></span><b>Linux · Chromebook</b><small>navigateur seulement</small>
+        </button>
+      </div>
+
+      <!-- Windows -->
+      <div class="stack os-panel" id="os-windows" role="tabpanel" aria-labelledby="tab-windows">
         <section class="panel panel--raised" aria-labelledby="t-file">
-          <h2 id="t-file">Télécharger</h2>
+          <h2 id="t-file">Agent Windows</h2>
+          <p class="hint">Installe-le sur le PC que tu veux contrôler à distance (et allumer à distance quand le matériel le permet).</p>
           <div id="files" aria-live="polite"><p class="hint">Recherche des fichiers…</p></div>
         </section>
-
         <div class="dash-grid">
           <section class="panel" aria-labelledby="t-req">
             <h3 id="t-req">Ce qu'il faut sur ton PC</h3>
@@ -82,11 +98,75 @@
               <li>Télécharge <code>MySleepSetup.exe</code> ci-dessus et lance-le. Garde l'option « Écran de connexion, fenêtres UAC et Ctrl+Alt+Suppr » si tu veux pouvoir ouvrir ta session à distance.</li>
               <li>Si Windows affiche « Windows a protégé votre ordinateur », clique sur <em>Informations complémentaires</em> puis <em>Exécuter quand même</em> : MySleep n'est pas encore signé.</li>
               <li>Une lune apparaît près de l'horloge (clique sur la flèche ^ si tu ne la vois pas). Clique dessus, puis « Relier ce PC ».</li>
-              <li>Sur <a href="dashboard.html">Mes PC</a>, clique sur « Relier un PC » et tape le code dans l'agent. Avec le service, Windows demande une fois l'autorisation administrateur pour lui confier la liaison.</li>
-              <li>Laisse « Lancer au démarrage de Windows » coché pour qu'il soit toujours prêt.</li>
+              <li>Sur <a href="dashboard.html">Mes appareils</a>, clique sur « Relier un appareil » et tape le code dans l'agent. Avec le service, Windows demande une fois l'autorisation administrateur pour lui confier la liaison.</li>
+              <li>Laisse « Lancer au démarrage de Windows » coché pour qu'il soit toujours prêt. Les mises à jour s'installent ensuite toutes seules.</li>
             </ol>
           </section>
         </div>
+        <section class="panel os-also" aria-label="Depuis Windows">
+          <p><strong>Depuis ce PC, contrôler un autre appareil ?</strong> Rien à installer : ouvre <a href="dashboard.html">Mes appareils</a> dans Chrome ou Edge.</p>
+        </section>
+      </div>
+
+      <!-- Android -->
+      <div class="stack os-panel" id="os-android" role="tabpanel" aria-labelledby="tab-android" hidden>
+        <section class="panel panel--raised" aria-labelledby="t-apk">
+          <h2 id="t-apk">Application Android</h2>
+          <p class="hint">Installe-la sur le téléphone que tu veux voir et piloter depuis ton ordinateur.</p>
+          <div id="apk" aria-live="polite"><p class="hint">Recherche de l'application…</p></div>
+          <p class="hint">Sur un ordinateur ? Ouvre plutôt cette adresse sur le téléphone : <code id="apk-short"></code></p>
+        </section>
+        <div class="dash-grid">
+          <section class="panel" aria-labelledby="t-apk-steps">
+            <h3 id="t-apk-steps">Installation</h3>
+            <ol class="install-steps">
+              <li>Sur le téléphone, appuie sur « Télécharger l'app » puis ouvre le fichier <code>MySleep.apk</code>.</li>
+              <li>Android demande d'autoriser Chrome à installer des applis : <em>Paramètres</em> › active l'autorisation › reviens et appuie sur <em>Installer</em>. Si Play Protect prévient que l'appli est inconnue, choisis <em>Installer quand même</em> : MySleep n'est pas sur le Play Store.</li>
+              <li>Ouvre MySleep et tape le code obtenu sur <a href="dashboard.html">Mes appareils</a> › « Relier un appareil ».</li>
+              <li>Appuie sur <em>Autoriser</em> pour le partage d'écran et choisis « Tout l'écran ».</li>
+              <li>Active <em>Contrôle à distance</em> : Réglages › Accessibilité › MySleep. Si Android répond « Paramètre restreint », ouvre Infos sur l'appli › ⋮ › « Autoriser les paramètres restreints », puis réessaie.</li>
+              <li>Appuie sur <em>Ne pas limiter</em> (batterie) pour qu'Android ne coupe pas MySleep.</li>
+            </ol>
+          </section>
+          <section class="panel" aria-labelledby="t-apk-know">
+            <h3 id="t-apk-know">Bon à savoir</h3>
+            <table class="req-table">
+              <tr><th scope="row">Système</th><td>Android 8.0 ou plus récent.</td></tr>
+              <tr><th scope="row">Clics</th><td>Clic gauche = toucher (maintenir = appui long, glisser = balayer). Clic droit = Retour. Molette = défiler.</td></tr>
+              <tr><th scope="row">Clavier</th><td>Le texte s'écrit dans le champ sélectionné. Ctrl + C / X / V marchent dans les champs de texte.</td></tr>
+              <tr><th scope="row">Partage</th><td>Android redemande l'accord de partage d'écran après chaque redémarrage du téléphone : c'est une règle d'Android, pas un réglage.</td></tr>
+              <tr><th scope="row">Limites</th><td>Pas de son. Les applis bancaires et certains écrans protégés apparaissent en noir : Android les cache volontairement.</td></tr>
+              <tr><th scope="row">Ports</th><td>Aucun : le téléphone se connecte au site, comme une messagerie.</td></tr>
+            </table>
+          </section>
+        </div>
+        <section class="panel os-also" aria-label="iPhone">
+          <p><strong>iPhone ou iPad ?</strong> Apple ne permet à aucune application de piloter l'écran : on ne peut donc pas contrôler un iPhone à distance. Tu peux en revanche ouvrir le site dans Safari pour gérer tes appareils.</p>
+        </section>
+      </div>
+
+      <!-- Mac -->
+      <div class="stack os-panel" id="os-mac" role="tabpanel" aria-labelledby="tab-mac" hidden>
+        <section class="panel panel--raised">
+          <h2>Depuis ton Mac : rien à installer</h2>
+          <p>Pour contrôler ton PC Windows ou ton téléphone Android depuis un Mac, ouvre simplement <a href="dashboard.html">Mes appareils</a> dans Chrome ou Edge, puis « Se connecter ».</p>
+          <div class="hero-actions"><a class="btn btn--big" href="dashboard.html" data-magnetic>Ouvrir Mes appareils</a></div>
+        </section>
+        <section class="panel os-also">
+          <p><strong>Contrôler ce Mac à distance ?</strong> Pas encore : MySleep n'a pas d'agent pour macOS. On préfère te le dire plutôt que de proposer un fichier qui ne marcherait pas.</p>
+        </section>
+      </div>
+
+      <!-- Linux / Chromebook -->
+      <div class="stack os-panel" id="os-linux" role="tabpanel" aria-labelledby="tab-linux" hidden>
+        <section class="panel panel--raised">
+          <h2>Depuis Linux ou un Chromebook : rien à installer</h2>
+          <p>Pour contrôler ton PC Windows ou ton téléphone Android, ouvre <a href="dashboard.html">Mes appareils</a> dans Chrome (ou Chromium, Edge), puis « Se connecter ». Marche aussi sur un Chromebook où tu ne peux rien installer.</p>
+          <div class="hero-actions"><a class="btn btn--big" href="dashboard.html" data-magnetic>Ouvrir Mes appareils</a></div>
+        </section>
+        <section class="panel os-also">
+          <p><strong>Contrôler cet ordinateur à distance ?</strong> Pas encore : MySleep n'a pas d'agent pour Linux ni ChromeOS.</p>
+        </section>
       </div>
     </div>
   </main>

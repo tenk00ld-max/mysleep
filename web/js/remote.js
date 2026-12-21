@@ -31,6 +31,7 @@ const REASONS = {
   'coupée-sur-le-pc': 'La personne devant le PC a mis fin à la session.',
   'pc-oublié': "Ce PC a été retiré du compte (délié depuis le PC ou oublié depuis le site). Il faut le relier à nouveau pour s'y connecter.",
   'expulsée': 'La personne devant le PC t’a déconnecté. Tu pourras te reconnecter dans quelques minutes.',
+  'partage-requis': "Le téléphone doit d'abord autoriser le partage d'écran : ouvre l'app MySleep sur le téléphone, appuie sur « Autoriser » (Android le redemande après chaque redémarrage), puis réessaie.",
 };
 
 // Fins « accidentelles » : on se reconnecte tout seul. Les autres (expulsé, PC oublié, durée…) jamais.
@@ -134,6 +135,7 @@ async function onSignal(msg) {
     limits = msg.limits;
     endsAt = msg.endsAt;
     relayAllowed = msg.relay;
+    applyPlatform(msg.platform);
     applyLimits();
     createPeer(msg.iceServers);
     overlay('Connexion en cours…', 'Ton PC prépare son écran.');
@@ -191,7 +193,8 @@ function createPeer(iceServers) {
 }
 
 video.addEventListener('loadeddata', () => {
-  if (gotFirstFrame) return;
+  // ended : une image vide arrive parfois après la fermeture, elle ne doit pas cacher « Session terminée ».
+  if (gotFirstFrame || ended) return;
   gotFirstFrame = true;
   hideOverlay();
   video.focus();
@@ -401,13 +404,14 @@ function keyAllowed(e) {
 addEventListener('keydown', (e) => {
   if (!keyAllowed(e)) return;
   e.preventDefault();
-  if (e.repeat && pressedKeys.has(e.code)) { keyChain = keyChain.then(() => sendCtl({ t: 'kd', c: e.code })); return; }
+  if (e.repeat && pressedKeys.has(e.code)) { keyChain = keyChain.then(() => sendCtl({ t: 'kd', c: e.code, k: e.key })); return; }
   pressedKeys.add(e.code);
   // Ctrl + V : on envoie d'abord ton presse-papiers au PC pour que le collage marche « naturellement ».
   if (e.code === 'KeyV' && (e.ctrlKey || e.metaKey) && autoClip) {
     keyChain = keyChain.then(() => pushClipboard(true)).catch(() => {});
   }
-  keyChain = keyChain.then(() => sendCtl({ t: 'kd', c: e.code }));
+  // k : le caractère tapé (sert au téléphone, qui écrit du texte plutôt que des touches physiques).
+  keyChain = keyChain.then(() => sendCtl({ t: 'kd', c: e.code, k: e.key }));
 }, true);
 addEventListener('keyup', (e) => {
   if (!pressedKeys.has(e.code)) return;
@@ -591,6 +595,30 @@ $('#quality').addEventListener('change', () => {
   sendCtl({ t: 'q', p: $('#quality').value });
   renderQuality();
 });
+
+/* ---------- Téléphone Android : pas de son, de Ctrl+Alt+Suppr ni de fichiers ; boutons Retour / Accueil ---------- */
+let hostPlatform = 'windows';
+function applyPlatform(platform) {
+  hostPlatform = platform === 'android' ? 'android' : 'windows';
+  const phone = hostPlatform === 'android';
+  document.body.classList.toggle('host-android', phone);
+  if (!phone) return;
+  Object.assign(REASONS, {
+    'coupée-sur-le-pc': 'La personne devant le téléphone a mis fin à la session.',
+    'expulsée': 'La personne devant le téléphone t’a déconnecté. Tu pourras te reconnecter dans quelques minutes.',
+    'refusée-sur-le-pc': 'Les connexions sont désactivées dans l’app MySleep du téléphone.',
+    'pc-déconnecté': "Le téléphone s'est déconnecté (plus d'Internet, ou app arrêtée par Android).",
+    'canal-coupé': 'Le téléphone a perdu sa connexion avec MySleep.',
+    'erreur-agent': "L'app MySleep du téléphone a rencontré une erreur pendant la session.",
+  });
+  $('#btn-stop').dataset.tip = 'Fermer la session';
+  $('#btn-more').dataset.tip = 'Qualité, presse-papiers…';
+  $('#btn-clip-send').querySelector('b').textContent = 'Envoyer au téléphone';
+  $('#btn-clip-get').querySelector('b').textContent = 'Récupérer du téléphone';
+}
+for (const b of document.querySelectorAll('[data-nav]')) {
+  b.addEventListener('click', () => { sendCtl({ t: 'nav', a: b.dataset.nav }); video.focus(); });
+}
 
 function applyLimits() {
   const sel = $('#quality');

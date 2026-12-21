@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="../js/boot.js"></script>
-  <title>Mes PC, MySleep</title>
+  <title>Mes appareils, MySleep</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,8 +20,8 @@
         <span class="zzz" aria-hidden="true"><span></span><span></span><span></span></span>
       </a>
       <nav class="site-nav app-nav" aria-label="Espace MySleep">
-        <a href="dashboard.html">Mes PC</a>
-        <a href="download.html">Installer l'agent</a>
+        <a href="dashboard.html">Mes appareils</a>
+        <a href="download.html">Installer</a>
         <a href="profile.html">Profil</a>
       </nav>
       <div class="header-tools">
@@ -56,24 +56,24 @@
       <div class="page-head">
         <div>
           <h1 id="greeting">Bonsoir</h1>
-          <p>Voici les PC reliés à ton compte. <span class="hint" id="machine-count"></span></p>
+          <p>Voici les appareils reliés à ton compte. <span class="hint" id="machine-count"></span></p>
         </div>
-        <button type="button" class="btn" id="pair-open" data-magnetic><span class="btn-icon" data-icon="z"></span>Relier un PC</button>
+        <button type="button" class="btn" id="pair-open" data-magnetic><span class="btn-icon" data-icon="z"></span>Relier un appareil</button>
       </div>
 
       <section class="panel pair" id="pair-panel" aria-labelledby="t-pair" hidden>
         <div>
-          <h2 id="t-pair">Relier un PC</h2>
+          <h2 id="t-pair">Relier un appareil</h2>
           <ol class="pair-steps">
-            <li><a href="download.html">Télécharge l'agent</a> et lance-le sur ton PC Windows.</li>
-            <li>Une lune apparaît près de l'horloge, en bas à droite. Clique dessus puis sur « Relier ce PC ».</li>
-            <li>Tape l'adresse du site <code id="pair-site"></code> et le code ci-contre. Le code marche une seule fois, pendant 10 minutes.</li>
+            <li><strong>PC Windows :</strong> <a href="download.html#windows">installe l'agent</a>, clique sur la lune près de l'horloge puis « Relier ce PC ».</li>
+            <li><strong>Téléphone Android :</strong> <a href="download.html#android">installe l'app MySleep</a> et ouvre-la.</li>
+            <li>Tape le code ci-contre (site : <code id="pair-site"></code>). Il marche une seule fois, pendant 10 minutes.</li>
           </ol>
         </div>
         <div class="pair-box">
           <output class="pair-code" id="pair-code" aria-live="polite">····-····</output>
           <p class="hint" id="pair-expire"></p>
-          <p class="pair-wait" id="pair-wait"><span class="zzz"><span></span><span></span><span></span></span> En attente de ton PC…</p>
+          <p class="pair-wait" id="pair-wait"><span class="zzz"><span></span><span></span><span></span></span> En attente de ton appareil…</p>
           <div class="pair-actions">
             <button type="button" class="btn btn--ghost btn--small" id="pair-copy">Copier</button>
             <button type="button" class="btn btn--ghost btn--small" id="pair-close">Fermer</button>
@@ -98,11 +98,11 @@
         <div class="panel empty" id="no-machine" hidden>
           <span data-art="pc" data-accent="reve" data-size="120"></span>
           <div>
-            <h2>Aucun PC dans ton lit pour l'instant</h2>
-            <p>Installe l'agent MySleep sur ton PC Windows et relie-le à ton compte. Il apparaîtra ici avec son état réel : en ligne, en veille ou hors ligne.</p>
+            <h2>Aucun appareil dans ton lit pour l'instant</h2>
+            <p>Installe MySleep sur ton PC Windows ou ton téléphone Android et relie-le à ton compte. Il apparaîtra ici avec son état réel : en ligne, en veille ou hors ligne.</p>
             <div class="hero-actions">
-              <a class="btn" href="download.html" data-magnetic>Installer l'agent</a>
-              <button type="button" class="btn btn--ghost" data-pair-open>J'ai l'agent : relier mon PC</button>
+              <a class="btn" href="download.html" data-magnetic>Installer MySleep</a>
+              <button type="button" class="btn btn--ghost" data-pair-open>C'est installé : relier</button>
             </div>
           </div>
         </div>

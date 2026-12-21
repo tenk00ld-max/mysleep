@@ -39,7 +39,12 @@ const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** Un autre PC du compte, connecté en temps réel depuis la même adresse Internet (même box) ? */
 export function relayFor(user, m) {
   if (!m.lastIp) return null;
-  return (user?.machines || []).find((x) => x.id !== m.id && liveMachines.has(x.id) && x.lastIp === m.lastIp) || null;
+  return (user?.machines || []).find((x) => x.id !== m.id && liveMachines.has(x.id) && x.lastIp === m.lastIp && platformOf(x) === 'windows') || null;
+}
+
+/** Windows (agent PC) ou Android (application téléphone) : décide des options affichées sur le site. */
+export function platformOf(m) {
+  return m.info?.platform === 'android' || /^android/i.test(m.os || '') ? 'android' : 'windows';
 }
 
 export function machineView(m, index, limit, user = null) {
@@ -55,6 +60,7 @@ export function machineView(m, index, limit, user = null) {
     id: m.id,
     name: m.name,
     os: m.os,
+    platform: platformOf(m),
     version: m.version,
     pairedAt: m.pairedAt,
     lastSeen: m.lastSeen,
@@ -182,6 +188,8 @@ export function sanitizeInfo(info) {
     mbps: num(info.network.mbps, 100000),
   } : null;
   return {
+    platform: info.platform === 'android' ? 'android' : 'windows',
+    model: cleanText(info.model, 60),
     cpu: cleanText(info.cpu, 80),
     gpus: Array.isArray(info.gpus) ? info.gpus.slice(0, 4).map((g) => cleanText(g, 80)).filter(Boolean) : [],
     ramGb: num(info.ramGb, 4096),

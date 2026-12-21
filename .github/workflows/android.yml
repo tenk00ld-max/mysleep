@@ -1,0 +1,61 @@
+# Compile l'application Android (APK signé) et la publie dans une release « android-… ».
+# Cette release n'est jamais marquée « latest » : « latest » reste l'agent Windows (mises à jour automatiques).
+# Le site la trouve tout seul et propose le lien sur /download/android.
+name: App Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      # Toujours la même clé de signature : sinon Android refuse d'installer la mise à jour par-dessus.
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret ANDROID_KEYSTORE_B64 manquant : APK non publié."; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mysleep.keystore"
+
+      - name: Compiler MySleep.apk
+        working-directory: android
+        env:
+          MYSLEEP_KEYSTORE: ${{ runner.temp }}/mysleep.keystore
+          MYSLEEP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p ../publish
+          cp app/build/outputs/apk/release/app-release.apk ../publish/MySleep.apk
+          cd ../publish && sha256sum MySleep.apk | cut -d' ' -f1 > MySleep.apk.sha256 && cat MySleep.apk.sha256
+
+      - name: Vérifier la signature
+        run: |
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs publish/MySleep.apk | head -3
+
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          tag="android-$(date +%Y.%m.%d)-${{ github.run_number }}"
+          gh release create "$tag" publish/MySleep.apk publish/MySleep.apk.sha256 \
+            --title "MySleep Android $version ($tag)" \
+            --notes "Application Android MySleep (APK signé, hors Play Store). Compilée automatiquement depuis le commit ${{ github.sha }}. Empreinte dans MySleep.apk.sha256." \
+            --latest=false

@@ -248,8 +248,40 @@ async function exists(url) {
   return ok;
 }
 
+// L'application Android est publiée dans une release à part (tag « android-… »), jamais marquée « latest » :
+// « latest » reste celle de Windows, que l'agent utilise pour ses mises à jour automatiques.
+const REPO = process.env.GITHUB_REPOSITORY || 'tenk00ld-max/mysleep';
+let androidCache = { at: 0, value: null };
+export async function latestAndroid() {
+  if (Date.now() - androidCache.at < 10 * 60_000) return androidCache.value;
+  let value = androidCache.value; // en cas d'échec de GitHub, on garde la dernière réponse connue
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MySleep-server' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (r.ok) {
+      const list = await r.json();
+      const rel = list.find((x) => !x.draft && String(x.tag_name).startsWith('android-') && x.assets?.some((a) => a.name.endsWith('.apk')));
+      const apk = rel?.assets.find((a) => a.name.endsWith('.apk'));
+      value = apk ? {
+        url: apk.browser_download_url, name: apk.name, size: apk.size,
+        version: (rel.name.match(/\d+\.\d+\.\d+/) || [null])[0], publishedAt: rel.published_at,
+      } : null;
+    }
+  } catch { /* GitHub injoignable : on garde l'ancienne valeur */ }
+  androidCache = { at: Date.now(), value };
+  return value;
+}
+
+account.get('/download/android', async (_req, res) => {
+  const apk = await latestAndroid();
+  if (!apk) return res.status(404).type('text').send("L'application Android n'est pas encore publiée. Réessaie dans quelques minutes.");
+  res.redirect(302, apk.url);
+});
+
 account.get('/api/account/downloads', async (_req, res) => {
-  const [agentOk, setupOk] = await Promise.all([exists(AGENT_URL), exists(SETUP_URL)]);
+  const [agentOk, setupOk, android] = await Promise.all([exists(AGENT_URL), exists(SETUP_URL), latestAndroid()]);
   const release = agentOk ? { url: AGENT_URL, name: path.basename(new URL(AGENT_URL).pathname) } : null;
   const installer = setupOk ? { url: SETUP_URL, name: path.basename(new URL(SETUP_URL).pathname) } : null;
   let files = [];
@@ -258,7 +290,7 @@ account.get('/api/account/downloads', async (_req, res) => {
       .filter((f) => /\.(exe|msi|zip)$/i.test(f))
       .map(fileInfo);
   } catch { /* dossier absent */ }
-  res.json({ files, release, installer });
+  res.json({ files, release, installer, android: android ? { ...android, url: '/download/android' } : null });
 });
 
 account.get('/api/account/downloads/:name', (req, res) => {

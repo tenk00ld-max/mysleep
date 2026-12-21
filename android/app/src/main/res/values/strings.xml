@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_summary">Permet à la personne connectée avec TON compte MySleep de toucher l\'écran et d\'écrire, uniquement pendant une session que tu vois.</string>
+    <string name="control_description">MySleep utilise ce service pour une seule chose : reproduire sur ce téléphone les clics, glissés et textes envoyés depuis le site MySleep, pendant une session à distance ouverte avec ton compte. Une notification et le témoin de partage d\'écran restent visibles pendant toute la session, et tu peux la terminer à tout moment. MySleep ne lit pas le contenu de tes applications : il cherche seulement le champ de texte sélectionné pour y écrire.</string>
+</resources>

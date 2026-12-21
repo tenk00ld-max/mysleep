@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="js/boot.js"></script>
   <title>MySleep, ton PC dort, tu le réveilles d'ailleurs</title>
-  <meta name="description" content="MySleep : accède à ton PC Windows depuis Chrome, n'importe où, sans rien installer sur ton Chromebook.">
+  <meta name="description" content="MySleep : accède à ton PC Windows ou ton téléphone Android depuis Chrome, n'importe où, sans rien installer sur l'ordinateur d'où tu te connectes.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,7 +41,7 @@
       <div class="wrap">
         <div>
           <h1>Ton PC dort. <br>Réveille-le depuis n'importe où.</h1>
-          <p class="lead">Ouvre Chrome sur ton Chromebook, connecte-toi à MySleep et retrouve ton vrai bureau Windows. Rien à installer sur le Chromebook.</p>
+          <p class="lead">Ouvre Chrome sur n'importe quel ordinateur (Chromebook, Mac, Linux, Windows), connecte-toi à MySleep et retrouve ton vrai bureau Windows, ou l'écran de ton téléphone Android. Rien à installer de ce côté-là.</p>
           <div class="hero-actions">
             <a class="btn btn--big" href="signup.html" data-magnetic>Appuie sur Start</a>
             <a class="btn btn--big btn--ghost" href="login.html" data-magnetic>J'ai déjà un compte</a>
@@ -94,8 +94,8 @@
             <p>Avec ton adresse e-mail ou ton compte Google. Tu choisis un pseudo, un mot de passe et tu actives la double authentification.</p>
           </div></li>
           <li><div class="panel">
-            <h3>Installe l'agent sur ton PC</h3>
-            <p>Un petit programme Windows qui tourne en arrière-plan. Il se connecte à MySleep tout seul, sans ouvrir de port sur ta box.</p>
+            <h3>Installe MySleep sur l'appareil à piloter</h3>
+            <p>L'agent sur ton PC Windows, ou l'app sur ton téléphone Android. Ils se connectent à MySleep tout seuls, sans ouvrir de port sur ta box.</p>
           </div></li>
           <li><div class="panel">
             <h3>Connecte-toi depuis Chrome</h3>
@@ -116,6 +116,7 @@
           <li><span class="badge badge--ok">Prêt</span><p><strong>Profil personnalisable</strong>Avatar pixel, couleur, statut de sommeil, thème jour ou nuit, sessions actives.</p></li>
           <li><span class="badge badge--ok">Prêt</span><p><strong>Agent Windows et installateur</strong>Il se relie à ton compte avec un code, garde une connexion temps réel et indique si ton PC est allumé, en veille ou éteint. Il n'accepte qu'une liste fermée de messages.</p></li>
           <li><span class="badge badge--wip">Nouveau, en essai</span><p><strong>Bureau à distance</strong>Image en direct (VP8), souris, clavier, son, presse-papiers et mode jeu dans Chrome, chiffrés de bout en bout. Vérifié de bout en bout avec un PC de test ; premiers essais sur Windows en cours.</p></li>
+          <li><span class="badge badge--wip">Nouveau, en essai</span><p><strong>Application Android</strong>Vois et pilote ton téléphone Android depuis Chrome : touchers, balayages, texte, Retour et Accueil. Fichier APK direct, hors Play Store. Pas de son ; iPhone impossible (Apple ne le permet pas).</p></li>
           <li><span class="badge badge--wip">Nouveau, en essai</span><p><strong>Réveil à distance</strong>Analyse du matériel puis test réel : « Allumer mon PC » n'apparaît qu'après un réveil réussi. Jamais depuis un arrêt complet.</p></li>
           <li><span class="badge badge--wip">Nouveau, en essai</span><p><strong>Profils de qualité</strong>Éco 720p, Équilibré 1080p, Fluide 60 i/s, Max 4K 120 (Premium), avec images par seconde et latence réellement mesurées.</p></li>
         </ul>
@@ -132,7 +133,7 @@
           <div class="panel"><h3>Double authentification</h3><p>Un code à 6 chiffres de ton application d'authentification, en plus du mot de passe. Facultative, mais vivement conseillée.</p></div>
           <div class="panel"><h3>Mots de passe hachés</h3><p>Le serveur ne garde jamais ton mot de passe, seulement une empreinte calculée avec scrypt.</p></div>
           <div class="panel"><h3>Sessions courtes</h3><p>Déconnexion automatique après 4 h d'inactivité. Tu peux fermer toutes tes sessions d'un clic.</p></div>
-          <div class="panel"><h3>Aucun port ouvert</h3><p>L'agent appelle MySleep, jamais l'inverse. Ta box reste fermée.</p></div>
+          <div class="panel"><h3>Aucun port ouvert</h3><p>L'agent et l'app appellent MySleep, jamais l'inverse. Ta box reste fermée.</p></div>
         </div>
       </div>
     </section>

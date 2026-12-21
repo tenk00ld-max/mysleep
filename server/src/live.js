@@ -22,7 +22,7 @@ import { capabilities, WAKE_TEST_DELAY_S, WOL_PACKET_AFTER_MS, WAKING_MS } from 
 import { config } from './config.js';
 import { sendConnectionAlert } from './mailer.js';
 import {
-  findMachineByToken, liveMachines, machineEvents, machineView, sanitizeInfo, relayFor,
+  findMachineByToken, liveMachines, machineEvents, machineView, platformOf, sanitizeInfo, relayFor,
 } from './routes/agent.js';
 
 const PING_MS = 25_000; // garde la connexion ouverte (proxys, Render) et détecte les coupures
@@ -230,6 +230,7 @@ function onBrowserWake(ws, userId, msg) {
   const user = findUserById(userId);
   const machine = (user?.machines || []).find((m) => m.id === msg.machineId);
   if (!machine) return fail('Ce PC ne fait pas partie de ton compte.');
+  if (platformOf(machine) === 'android') return fail("Le réveil à distance concerne les PC. Un téléphone reste joignable tant que l'app MySleep tourne.");
   const plan = planOf(user);
   machine.wake ||= {};
   const w = machine.wake;
@@ -444,7 +445,7 @@ async function startRemote(ws, session, msg) {
   r.connectTimer = setTimeout(() => { if (!r.connected) endRemote(r, 'connexion-impossible'); }, 45_000);
   remoteSessions.set(id, r);
 
-  send(ws, { type: 'session-ready', sessionId: id, machineId: machine.id, iceServers, relay, limits, profile, endsAt });
+  send(ws, { type: 'session-ready', sessionId: id, machineId: machine.id, platform: platformOf(machine), iceServers, relay, limits, profile, endsAt });
   send(a.ws, {
     type: 'session-start', sessionId: id, viewer: `${user.username} (${device})`,
     profile, limits, iceServers,

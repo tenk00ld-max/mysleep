@@ -28,6 +28,10 @@ function greeting() {
 }
 
 function stateHint(m) {
+  if (m.platform === 'android' && m.state !== 'online') {
+    return m.lastSeen ? `Plus de nouvelles depuis le ${formatDate(m.lastSeen)} : téléphone éteint, sans Internet, ou app MySleep arrêtée par Android.`
+      : "Relié, mais l'app ne s'est pas encore manifestée.";
+  }
   if (m.state === 'online') return `Vu à l'instant (${formatDate(m.lastSeen)})`;
   if (m.state === 'sleeping') return `Parti en veille le ${formatDate(m.reportedAt)}`;
   if (m.state === 'offline') return `Éteint le ${formatDate(m.reportedAt)}`;
@@ -45,21 +49,26 @@ function describeInfo(info) {
   if (main) parts.push(`Écran ${main.width}×${main.height}${main.hz ? ` à ${main.hz} Hz` : ''}${screens.length > 1 ? ` (+${screens.length - 1})` : ''}`);
   if (info.gpus?.length) parts.push(info.gpus[0]);
   if (info.network) {
-    const kind = { wifi: 'Wi-Fi', ethernet: 'Ethernet' }[info.network.kind] || 'Réseau';
+    const kind = { wifi: 'Wi-Fi', ethernet: 'Ethernet' }[info.network.kind] || info.network.adapter || 'Réseau';
     parts.push(`${kind}${info.network.mbps ? ` ${info.network.mbps} Mb/s` : ''}`);
   }
   return parts.join(' · ');
 }
 
 function renderMachine(m) {
+  const phone = m.platform === 'android';
   const st = STATES[m.state] || STATES.unavailable;
-  const canWake = st.enabled === 'wake' && m.wake?.possible === true;
+  // Un téléphone ne se réveille pas par le réseau : seul l'état « en ligne » permet d'agir.
+  const canWake = !phone && st.enabled === 'wake' && m.wake?.possible === true;
   let enabled = st.enabled === true || canWake;
-  let button = st.enabled === 'wake' && !canWake ? 'PC INACCESSIBLE' : st.button;
+  let button = phone && st.enabled !== true ? 'TÉLÉPHONE INJOIGNABLE'
+    : st.enabled === 'wake' && !canWake ? 'PC INACCESSIBLE' : st.button;
   let tip = '';
   if (st.enabled === true && !remoteReady(m)) {
     enabled = false;
     tip = "Le PC n'a pas encore de connexion temps réel avec MySleep. Mets l'agent à jour ou attends quelques secondes.";
+  } else if (phone && st.enabled !== true) {
+    tip = "Ouvre l'app MySleep sur le téléphone : elle se reconnecte toute seule.";
   } else if (st.enabled === 'wake' && !canWake) {
     tip = m.wake?.reason || 'Réveil à distance non vérifié sur ce PC.';
   }
@@ -69,7 +78,7 @@ function renderMachine(m) {
   li.className = `panel machine machine--${m.state}`;
   li.dataset.id = m.id;
   li.innerHTML = `
-    <span class="machine-art">${pixelSvg('pc', { accent: m.state === 'online' ? 'menthe' : 'reve', size: 72 })}</span>
+    <span class="machine-art">${pixelSvg(phone ? 'tel' : 'pc', { accent: m.state === 'online' ? 'menthe' : 'reve', size: 72 })}</span>
     <div>
       <h2></h2>
       <p class="machine-state"><i class="dot"></i><span></span></p>
@@ -82,7 +91,7 @@ function renderMachine(m) {
     <div class="machine-actions">
       <span class="machine-go"><button class="btn btn--big" type="button" ${enabled ? '' : 'disabled'}></button></span>
       <button class="btn btn--ghost btn--small" type="button" data-ping hidden>Tester la connexion</button>
-      <button class="btn btn--ghost btn--small" type="button" data-hold-label="Maintiens pour oublier…">Oublier ce PC</button>
+      <button class="btn btn--ghost btn--small" type="button" data-hold-label="Maintiens pour oublier…">${phone ? 'Oublier ce téléphone' : 'Oublier ce PC'}</button>
     </div>`;
   li.querySelector('h2').textContent = m.name;
   li.querySelector('.machine-state span').textContent = st.label + (m.locked ? ' · EN PAUSE' : '');
@@ -93,8 +102,9 @@ function renderMachine(m) {
   ping.hidden = !(m.live && m.state === 'online');
   ping.addEventListener('click', () => testConnection(m));
   li.querySelector('.machine-hint').textContent = stateHint(m);
-  renderWake(m, li.querySelector('.wake-box'));
-  li.querySelector('.machine-meta').textContent = [m.os, m.version && `agent ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
+  if (phone) li.querySelector('.wake-box').remove();
+  else renderWake(m, li.querySelector('.wake-box'));
+  li.querySelector('.machine-meta').textContent = [m.os, m.version && `${phone ? 'app' : 'agent'} ${m.version}`, `relié le ${formatDate(m.pairedAt)}`].filter(Boolean).join(' · ');
   const go = li.querySelector('.machine-go button');
   go.textContent = button;
   go.addEventListener('click', () => {
@@ -105,7 +115,7 @@ function renderMachine(m) {
   initHold(li.querySelector('[data-hold-label]'), async () => {
     try {
       await del(`/api/account/machines/${m.id}`);
-      toast(`« ${m.name} » est oublié. L'agent sur ce PC devra être relié à nouveau.`, 'ok');
+      toast(`« ${m.name} » est oublié. ${phone ? "L'app sur ce téléphone" : "L'agent sur ce PC"} devra être relié à nouveau.`, 'ok');
       loadMachines();
     } catch (err) { if (!handleAuthError(err)) toast(err.message, 'error'); }
   }, 1200);
@@ -375,7 +385,7 @@ async function openPair(button, user) {
       const left = Math.max(0, expiresAt - Date.now());
       const mm = Math.floor(left / 60000);
       const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
-      $('#pair-expire').textContent = left ? `Expire dans ${mm}:${ss}` : 'Code expiré. Clique à nouveau sur « Relier un PC ».';
+      $('#pair-expire').textContent = left ? `Expire dans ${mm}:${ss}` : 'Code expiré. Clique à nouveau sur « Relier un appareil ».';
       $('#pair-wait').hidden = !left;
       if (!left) { clearInterval(pairTimer); clearInterval(pollTimer); $('#pair-code').textContent = '····-····'; }
     };

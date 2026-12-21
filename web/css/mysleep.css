@@ -1830,3 +1830,47 @@ body:has(.console.pocket) main { padding-bottom: 4.5rem; }
 /* Paiement en mode test (Stripe) */
 .billing-test { margin-top: 1.2rem; border-color: var(--accent-edge); }
 .billing-test p { margin: 0; }
+
+/* ---------- Bureau à distance vers un téléphone Android ---------- */
+.remote-btn--phone { display: none; }
+.host-android .remote-btn--phone { display: inline-flex; }
+.host-android #btn-sound,
+.host-android #btn-game,
+.host-android #btn-cad,
+.host-android #btn-file { display: none; }
+
+/* ---------- Page Installer : choix du système ---------- */
+.os-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.os-tab {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1rem 0.75rem 0.9rem;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur));
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.25s var(--ease-spring, ease), border-color 0.2s, box-shadow 0.2s;
+}
+.os-tab:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+.os-tab b { font-family: var(--font-pixel); font-weight: 500; font-size: 1.05rem; }
+.os-tab small { color: var(--muted); font-size: 0.8rem; }
+.os-tab[aria-selected='true'] {
+  border-color: var(--accent-edge);
+  box-shadow: 0 0 0 1px var(--accent-edge), 0 16px 40px -20px var(--accent);
+}
+.os-tab[aria-selected='true'] b { color: var(--accent-ink); }
+.os-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.os-panel[hidden] { display: none; }
+.os-panel { animation: os-in 0.35s ease both; }
+@keyframes os-in { from { opacity: 0; transform: translateY(8px); } }
+.os-also p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .os-panel { animation: none; } .os-tab { transition: none; } }

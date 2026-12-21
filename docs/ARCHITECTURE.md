@@ -82,6 +82,15 @@ Voir la section 3 : il dépend entièrement de ton matériel. Côté logiciel :
 - le site affiche « Réveil possible / impossible / non vérifié » et la raison ;
 - un **relais de réveil** (petit appareil toujours allumé chez toi) se connecte au serveur en sortant, et envoie le paquet magique sur ton réseau local quand tu le demandes.
 
+### F. Application Android (téléphone contrôlé depuis le PC)
+- Dossier `android/` : Kotlin + Jetpack Compose, bibliothèque WebRTC (`io.github.webrtc-sdk:android`). APK direct, hors Play Store.
+- Même protocole que l'agent Windows : appairage par code (`/api/agent/pair`), WebSocket sortant `/api/agent/ws`, le téléphone est l'« offreur » WebRTC, canaux de données `mysleep` / `mysleep-fast`. `hello.info.platform = 'android'` : le site masque alors le réveil, le son, Ctrl+Alt+Suppr et les fichiers, et affiche Retour / Accueil / Récentes / Notifications (`{t:'nav'}`).
+- Image : `MediaProjection` (accord demandé par Android à chaque démarrage du téléphone ; service de premier plan type `mediaProjection`). Un écran immobile ne produit pas d'image : pendant une session, la dernière image est renvoyée toutes les 500 ms (`forceFrame`, avec une heure neuve sinon l'encodeur la jette).
+- Contrôle : service d'accessibilité (`dispatchGesture` pour toucher / glisser / appui long, actions globales Retour / Accueil, texte écrit dans le champ sélectionné). Activé par l'utilisateur lui-même ; Android 13+ exige « Autoriser les paramètres restreints » pour une appli installée hors Play Store.
+- Sécurité : notification à chaque connexion avec Terminer / Expulser (blocage 10 min), interrupteur « Accepter les connexions », Délier révoque le jeton sur le serveur. http refusé hors version de test.
+- iPhone : impossible à contrôler (aucune API iOS ne le permet) ; on peut seulement utiliser le site dans Safari.
+- Publication : `.github/workflows/android.yml` compile un APK signé (clé dans les secrets `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD`) et crée une release `android-…` **non marquée latest** (latest = agent Windows, utilisé par ses mises à jour automatiques). Le site trouve cette release seul : `/download/android`.
+
 ### Pourquoi pas autre chose ?
 - *Streaming via WebSocket + WebCodecs* : possible, mais TCP ajoute de la latence quand le réseau perd des paquets. On le garde comme **plan C** si WebRTC est totalement bloqué au lycée.
 - *Exposer l'agent directement sur Internet* : refusé, contraire à la règle « ne pas ouvrir de ports ».
