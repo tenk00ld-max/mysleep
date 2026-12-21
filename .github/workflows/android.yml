@@ -23,7 +23,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # Le SDK Android est déjà installé sur les machines ubuntu-latest de GitHub (ANDROID_HOME).
+      - name: SDK Android
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       # Toujours la même clé de signature : sinon Android refuse d'installer la mise à jour par-dessus.
       - name: Clé de signature
